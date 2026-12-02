@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Settings · Real{% endblock %}
+{% block body %}
+{% if saved %}<div class="notice">Saved.</div>{% endif %}
+<h1>Settings</h1>
+<form method="post" action="/settings">
+<input type="hidden" name="csrf_token" value="{{ csrf }}">
+
+<div class="card">
+  <h2 style="margin-top:0">Replies</h2>
+  <label><input type="radio" name="mode" value="draft_only" style="width:auto" {{ 'checked' if realtor.mode == 'draft_only' }}> Draft only: every reply waits for me</label>
+  <label><input type="radio" name="mode" value="auto_safe" style="width:auto" {{ 'checked' if realtor.mode == 'auto_safe' }}> Auto-send safe replies: simple showing requests with no flags go out on their own</label>
+  <label for="ai_disclosure">Line added to auto-sent replies</label>
+  <input id="ai_disclosure" name="ai_disclosure" value="{{ realtor.ai_disclosure or '' }}">
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">About you (used in drafts)</h2>
+  <div class="grid2">
+    <div><label for="name">Name</label><input id="name" name="name" value="{{ realtor.name }}" required></div>
+    <div><label for="brokerage">Brokerage</label><input id="brokerage" name="brokerage" value="{{ realtor.brokerage or '' }}"></div>
+    <div><label for="dre_number">License number</label><input id="dre_number" name="dre_number" value="{{ realtor.dre_number or '' }}"></div>
+    <div><label for="markets">Markets (comma separated)</label><input id="markets" name="markets" value="{{ (realtor.markets or [])|join(', ') }}"></div>
+  </div>
+  <label for="showing_availability">Showing availability</label>
+  <input id="showing_availability" name="showing_availability" value="{{ realtor.showing_availability or '' }}">
+  <label for="tone">Tone</label>
+  <input id="tone" name="tone" value="{{ realtor.tone or '' }}">
+  <label for="signature">Email signature</label>
+  <textarea id="signature" name="signature" rows="3">{{ realtor.signature or '' }}</textarea>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Where leads come in and replies go out</h2>
+  <label>Forward lead emails to</label>
+  <div class="msg">{{ forward_to }}</div>
+  <p class="small muted">Set this as the lead email in Zillow Premier Agent and the Realtor.com dashboard, or add a forwarding rule in your inbox.</p>
+  <div class="grid2">
+    <div><label for="sms_number">Business text number (Twilio)</label><input id="sms_number" name="sms_number" value="{{ channels.get('sms_number', '') }}" placeholder="+15105550199"></div>
+    <div><label for="phone">Your cell, for review alerts</label><input id="phone" name="phone" value="{{ realtor.phone or '' }}" placeholder="+15105550100"></div>
+  </div>
+  <label for="email_from">Send email replies from</label>
+  <input id="email_from" name="email_from" type="email" value="{{ channels.get('email_from', '') }}" placeholder="you@yourdomain.com">
+  <p class="small muted">Must be a verified sender in Postmark (add its DNS records once). Replies go back to your login email.</p>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">CRM</h2>
+  <label for="crm_kind">Where your contacts live</label>
+  <select id="crm_kind" name="crm_kind">
+    <option value="local" {{ 'selected' if not crm or crm.kind == 'local' }}>In Real (no outside CRM)</option>
+    <option value="followupboss" {{ 'selected' if crm and crm.kind == 'followupboss' }}>Follow Up Boss</option>
+  </select>
+  <label for="crm_api_key">Follow Up Boss API key {% if key_mask %}<span class="muted">(saved: {{ key_mask }})</span>{% endif %}</label>
+  <input id="crm_api_key" name="crm_api_key" type="password" autocomplete="off" placeholder="{{ 'Leave blank to keep the saved key' if key_mask else 'Admin → API in Follow Up Boss' }}">
+  {% if crm and crm.kind == 'followupboss' and not cfg.followupboss_system %}<p class="small err">Follow Up Boss is selected, but the app's FOLLOWUPBOSS_SYSTEM setting is blank, so contacts still come from Real.</p>{% endif %}
+</div>
+
+<button class="btn" type="submit">Save settings</button>
+</form>
+
+<div class="card" style="margin-top:16px">
+  <h2 style="margin-top:0">Webhook addresses (for setup)</h2>
+  <dl class="kv small"><dt>Postmark inbound</dt><dd>{{ email_webhook }}</dd><dt>Twilio incoming text</dt><dd>{{ sms_webhook }}</dd></dl>
+</div>
+{% endblock %}

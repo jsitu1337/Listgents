@@ -1,95 +1,108 @@
 # Real
 
-An AI agent layer for realtors. It reads the data in a realtor's CRM and
-turns it into short, usable summaries: who needs a call today, where each
-deal stands, which leads have gone quiet, and everything about one client.
+An AI agent layer for realtors. Leads arrive from Zillow, Realtor.com, email
+and text; the agent reads each one against the realtor's CRM, drafts a reply
+in their voice, and the realtor approves it from their phone. It also answers
+questions about their book of business ("who should I call today?").
 
-The goal is to fit inside the workflows and CRMs realtors already use rather
-than ask them to adopt a new system. This first version is **read-only**.
+**Every API key can stay blank.** Each missing key switches that part into a
+dummy mode, so the whole system runs locally with fake data:
 
-## How it works
+| Missing key | What happens instead |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | A rule-based stand-in answers the same calls Claude would (crude, but every path works) |
+| `POSTMARK_SERVER_TOKEN` | Emails are logged to the outbox on the Dev page, not sent |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` | Texts are logged to the outbox, not sent |
+| `POSTMARK_INBOUND_USER` / `PASSWORD` | Inbound email webhook is accepted without auth (dev mode only) |
+| `TWILIO_AUTH_TOKEN` | Inbound text webhook is accepted without a signature (dev mode only) |
+| `FOLLOWUPBOSS_SYSTEM` | Contacts come from Real's own database |
 
-```
-question ──► RealtorAgent (Claude) ──► tools ──► CRMConnector ──► CRM data
-                    ▲                     │
-                    └──── tool results ◄──┘
-```
-
-- **`connectors/`**: one adapter per CRM, all mapping onto a shared data
-  model (`models.py`: Contact, Activity, Listing, Deal). For now there is
-  `JsonCRMConnector`, which reads fictional sample data from
-  `data/sample_crm.json`. Real CRMs plug in by subclassing `CRMConnector`.
-- **`tools.py`**: read-only tools Claude can call: `search_contacts`,
-  `get_contact_details`, `list_recent_activity`, `list_listings`, `list_deals`.
-- **`agent.py`**: the agent loop, system prompt and ready-made requests
-  (`brief`, `pipeline`, `stale`). It keeps conversation history, so
-  follow-up questions work.
-- **`cli.py`**: command line interface.
-
-## Inbound inquiries (`inbox/`)
-
-Every lead message, whether a Zillow or Realtor.com notification email, a
-direct email or a text, goes through the same steps:
-
-1. **Parse** (`parsers.py`): turn the raw email or SMS into an `Inquiry`
-   (source, name, email, phone, property, message). Zillow and Realtor.com
-   are recognized by sender domain. *Email layouts are approximations;
-   swap in real lead emails as test fixtures before going live.*
-2. **Match** (`context.py`): find the person in the CRM (email, then
-   phone, then an exact unique name) and check whether the property is one
-   of the realtor's own listings. Their history becomes context.
-3. **Triage** (`triage.py`, Claude): summary, intent, urgency, lead
-   temperature, the questions asked, and whether the realtor must handle it.
-4. **Draft** (`replies.py`, Claude): a reply in the realtor's voice that
-   only uses known facts, never talks price, and points fair-housing
-   questions to objective sources.
-5. **Guardrails + policy** (`policy.py`, plain code, no AI): flags fair
-   housing topics, price or terms talk, missing SMS consent and long
-   texts, then decides **auto-send**, **needs approval** or **no reply**.
-   - `draft_only` (default): everything waits for the realtor.
-   - `auto_safe`: a showing request with no flags and no open questions
-     goes out right away, with a short "sent by Alex's assistant" note.
-6. **Send or queue** (`queue.py`): everything is logged in one queue file.
-   Sending is a dry run until a Twilio / email sender is connected.
-
-```bash
-real-agent --today 2026-12-01 inbox                   # draft_only
-real-agent --today 2026-12-01 inbox --mode auto_safe
-real-agent queue                                      # most urgent first
-real-agent approve <id> --body "optional edited text"
-real-agent reject <id>
-```
-
-The realtor's name, availability, tone and signature live in
-`data/realtor_profile.json`.
-
-## Quick start
+## Run it locally
 
 ```bash
 pip install -e ".[dev]"
-cp .env.example .env        # add your ANTHROPIC_API_KEY
-
-# The sample data is dated late Nov 2026; pin "today" so the dates line up.
-real-agent --today 2026-12-01 brief
-real-agent --today 2026-12-01 stale
-real-agent --today 2026-12-01 contact "Linda Park"
-real-agent --today 2026-12-01 ask "Who is looking in Alameda under 1.2M?"
-real-agent --today 2026-12-01 chat
+real-agent serve            # http://127.0.0.1:8000
 ```
 
-Add `-v` to see which tools were called and how many tokens were used.
+1. Open `/dev` and click **Send all 6 sample leads**. They go through the same
+   code the Postmark and Twilio webhooks use.
+2. Open `/login` and click **Sign in as Alex** (dev mode only; normally a
+   one-time sign-in link is emailed, and in test mode it lands in the outbox).
+3. The inbox lists what's waiting, most urgent first. Open one, edit the
+   draft, press **Send**, and see it in the Dev page's outbox.
+4. In **Settings**, switch to *Auto-send safe replies* and send a showing
+   request from `/dev`: it goes out on its own.
 
-Run the tests (no API key needed; they use a fake client):
+You can also hit the real webhook URLs with curl:
 
 ```bash
-pytest
+curl -X POST localhost:8000/webhooks/postmark/inbound -H 'Content-Type: application/json' \
+  -d '{"From":"leads@premieragent.zillow.com","Subject":"New Zillow lead","MailboxHash":"alex-demo",
+       "MessageID":"t1","TextBody":"Name: Pat\nEmail: pat@example.com\nMessage: Can I tour it Saturday?"}'
+curl -X POST localhost:8000/webhooks/twilio/sms \
+  -d To=+15105550199 -d From=+15105550101 -d Body='Can we see 1812 Grand St Saturday?' -d MessageSid=SM1
 ```
 
-## Roadmap
+Data lives in `.real_agent/real.db` (SQLite). Delete it, or use **Reset
+database** on the Dev page, to start over.
 
-1. ~~**Read and summarize**: briefings, contact summaries, stale lead detection.~~
-2. ~~**Inbound inquiries**: parse, triage, draft, guardrails, approval queue.~~
-3. **Live intake**: a lead-forwarding email address, Twilio number with webhook, and A2P 10DLC registration.
-4. **Real CRM connectors**: e.g. Follow Up Boss, kvCORE/BoldTrail, Lofty (they already receive Zillow and Realtor.com leads).
-5. **Real sending + write-back**: send approved replies, log them as CRM activities.
-6. **Approval UI**: approve, edit or reject from a phone instead of the CLI.
+## How it fits together
+
+```
+Lead email ─► Postmark inbound ─┐
+                                ├─► Web service ─► raw message + job ─► Worker ─► Claude (or mock)
+Lead text  ─► Twilio number ────┘   (answers fast)                        │
+                                                                          ├─ auto-send (safe only) ─► Postmark / Twilio
+                                                       Realtor's phone ◄──┴─ review alert ─► approve / edit / reject
+```
+
+| Path | Job |
+| --- | --- |
+| `src/real_agent/app/web.py` | FastAPI: webhooks (Postmark, Twilio with signature check), magic-link login, inbox, approve/edit/reject, settings, briefing, dev tools |
+| `app/ingest.py` | Webhook payload → raw message + inquiry + job. Unwraps hand-forwarded emails, handles STOP / START / HELP |
+| `app/worker.py` | Claims jobs from the `jobs` table (Postgres `SKIP LOCKED`), retries 3 times with backoff |
+| `app/service.py` | Per-inquiry work: match, triage, draft, guardrails, then auto-send, alert the realtor, or ignore |
+| `app/senders.py` | Postmark and Twilio clients, or dry run; every message is recorded in `messages_out` |
+| `app/db.py` | Tables: realtors, channels, crm_connections, contacts, activities, listings, deals, raw_messages, inquiries, messages_out, consents, events, jobs |
+| `app/mock_llm.py` | The rule-based stand-in for Claude |
+| `connectors/followupboss.py` | Follow Up Boss: read people, notes, calls, deals; write notes. **Not yet tested against a live account** |
+| `inbox/` | Parsers, triage and draft prompts, guardrail rules (shared by the CLI and the service) |
+| `agent.py`, `tools.py` | The read-and-summarize agent behind the Briefing page |
+
+Every query is scoped to the signed-in realtor. Texts are only sent to people
+who texted first or opted in, and STOP is honored. All forms carry a CSRF
+token. CRM API keys are stored encrypted with `APP_SECRET`.
+
+## Going live
+
+Fill in `.env` (see `.env.example`), then:
+
+1. `DEV_MODE=false`, a long random `APP_SECRET`, `APP_BASE_URL` set to the
+   public https URL, `DATABASE_URL` pointing at Postgres (Supabase works:
+   `pip install -e ".[postgres]"`).
+2. Run two processes from the Dockerfile image: the web service (default
+   command) and `real-agent worker` with `RUN_WORKER_IN_PROCESS=false`.
+3. Postmark: point the inbound stream's webhook at
+   `https://USER:PASS@your-host/webhooks/postmark/inbound`. Each realtor
+   forwards leads to `<inbound-address>+<their hash>@...` (shown in Settings).
+4. Twilio: set the number's incoming-message webhook to
+   `https://your-host/webhooks/twilio/sms`. Register A2P 10DLC first.
+5. Each realtor sets their alert phone, sending address, text number and
+   (optionally) Follow Up Boss key in Settings.
+
+## Command line
+
+The original CLI still works on the bundled sample files:
+
+```bash
+real-agent --today 2026-12-01 brief | stale | pipeline
+real-agent --today 2026-12-01 contact "Linda Park"
+real-agent --today 2026-12-01 inbox [--mode auto_safe]
+real-agent serve | worker | initdb | seed
+```
+
+## Tests
+
+```bash
+pytest     # 44 tests, no network, no keys
+```

@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Error · Real{% endblock %}
+{% block body %}
+<h1>{{ "Not found" if code == 404 else "Something went wrong" }}</h1>
+<div class="card"><p>{{ detail or "Please go back and try again." }}</p><a class="btn ghost" href="/inbox">Back to inbox</a></div>
+{% endblock %}

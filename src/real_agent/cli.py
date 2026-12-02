@@ -69,6 +69,45 @@ def _print_item(item: dict) -> None:
     print()
 
 
+def _service_command(args) -> int:
+    import logging
+
+    from real_agent.app.config import AppConfig
+    from real_agent.app.db import Database
+    from real_agent.app.seed import seed_demo
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    cfg = AppConfig.from_env()
+    for w in cfg.warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    for i in cfg.integration_status():
+        print(f"  {'live ' if i['live'] else 'dummy'}  {i['name']}" + ("" if i["live"] else f"  (set {i['needs']})"),
+              file=sys.stderr)
+    database = Database(cfg.database_url)
+    database.create_all()
+    if args.command == "initdb":
+        print("Tables created.")
+        return 0
+    if args.command == "seed":
+        with database.session() as db:
+            r = seed_demo(db)
+        print(f"Demo data loaded. Sign in as {r.email} (dev mode has a one-click sign-in).")
+        return 0
+    if args.command == "worker":
+        from real_agent.app.service import Services
+        from real_agent.app.worker import run_forever
+
+        run_forever(database, Services.from_config(cfg))
+        return 0
+    import uvicorn
+
+    from real_agent.app.web import create_app
+
+    print(f"Open http://{args.host}:{args.port}/login  (dev tools at /dev)", file=sys.stderr)
+    uvicorn.run(create_app(cfg), host=args.host, port=args.port)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="real-agent", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -94,8 +133,17 @@ def main(argv: list[str] | None = None) -> int:
     p_approve.add_argument("id")
     p_approve.add_argument("--body", help="Send this text instead of the draft.")
     sub.add_parser("reject").add_argument("id")
+    p_serve = sub.add_parser("serve", help="Run the web service (webhooks + approval app).")
+    p_serve.add_argument("--host", default="127.0.0.1")
+    p_serve.add_argument("--port", type=int, default=8000)
+    sub.add_parser("worker", help="Run the background worker on its own.")
+    sub.add_parser("initdb", help="Create database tables.")
+    sub.add_parser("seed", help="Create tables and load the two demo realtors.")
 
     args = parser.parse_args(argv)
+
+    if args.command in {"serve", "worker", "initdb", "seed"}:
+        return _service_command(args)
 
     queue = ApprovalQueue(args.queue_file)
     if args.command == "queue":

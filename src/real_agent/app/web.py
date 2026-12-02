@@ -1,0 +1,427 @@
+"""The web service: webhooks, realtor login, the approval app, settings, briefing and dev tools."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import secrets as pysecrets
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone as dt_timezone
+from zoneinfo import ZoneInfo
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
+from sqlalchemy import func, select
+
+from real_agent.agent import PRESETS, RealtorAgent
+from real_agent.app import secrets as sec
+from real_agent.app.config import AppConfig
+from real_agent.app.crm import connector_for
+from real_agent.app.db import (
+    Channel, CrmConnection, Database, Event, InquiryRow, Job, MessageOut, RawMessage, Realtor, log_event, now,
+)
+from real_agent.app.ingest import ingest_postmark, ingest_twilio
+from real_agent.app.seed import e164, seed_demo
+from real_agent.app.senders import Outgoing
+from real_agent.app.service import ActionError, Services, approve, llm_settings, reject
+from real_agent.app.worker import run_once, start_thread
+
+log = logging.getLogger("real_agent.web")
+TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+SESSION_COOKIE = "real_session"
+SESSION_TTL = 30 * 24 * 3600
+LOGIN_TTL = 15 * 60
+STATUSES = ["pending", "sent", "ignored", "rejected", "error", "all"]
+SAMPLES_PATH = Path(__file__).resolve().parents[3] / "data" / "sample_inquiries.json"
+
+
+# --- template helpers -------------------------------------------------------
+
+def _nl2br(text: str | None) -> Markup:
+    return Markup("<br>".join(escape(text or "").split("\n")))
+
+
+def _ago(dt: datetime | None) -> str:
+    if not dt:
+        return ""
+    secs = (now() - dt).total_seconds()
+    if secs < 60:
+        return "just now"
+    if secs < 3600:
+        return f"{int(secs // 60)} min ago"
+    if secs < 86400:
+        return f"{int(secs // 3600)} h ago"
+    return dt.strftime("%b %-d")
+
+
+TEMPLATES.env.filters["nl2br"] = _nl2br
+TEMPLATES.env.filters["ago"] = _ago
+SOURCE_LABELS = {"zillow": "Zillow", "realtor_com": "Realtor.com", "sms": "Text", "email": "Email", "website": "Website"}
+TEMPLATES.env.filters["source"] = lambda s: SOURCE_LABELS.get(s, (s or "").replace("_", " "))
+TEMPLATES.env.filters["label"] = lambda s: (s or "").replace("_", " ")
+
+
+# --- app --------------------------------------------------------------------
+
+def create_app(cfg: AppConfig | None = None, services: Services | None = None, start_worker: bool | None = None) -> FastAPI:
+    cfg = cfg or AppConfig.from_env()
+    database = Database(cfg.database_url)
+    database.create_all()
+    if cfg.dev_mode:
+        with database.session() as db:
+            if db.scalar(select(func.count()).select_from(Realtor)) == 0:
+                seed_demo(db)
+    svc = services or Services.from_config(cfg)
+    try:
+        tz = ZoneInfo(cfg.timezone)
+    except Exception:
+        tz = ZoneInfo("UTC")
+    TEMPLATES.env.filters["local"] = lambda dt, fmt="%b %-d, %-I:%M %p": (
+        dt.replace(tzinfo=dt_timezone.utc).astimezone(tz).strftime(fmt) if dt else "")
+    for w in cfg.warnings:
+        log.warning(w)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        stop = None
+        if start_worker if start_worker is not None else cfg.run_worker_in_process:
+            _, stop = start_thread(database, svc)
+        yield
+        if stop:
+            stop.set()
+
+    app = FastAPI(title="Real", lifespan=lifespan, docs_url="/api/docs" if cfg.dev_mode else None, redoc_url=None)
+    app.state.cfg, app.state.db, app.state.svc = cfg, database, svc
+
+    def get_db():
+        with database.session() as db:
+            yield db
+
+    def render(request: Request, name: str, ctx: dict, status_code: int = 200):
+        base = {"cfg": cfg, "dummy": [i for i in cfg.integration_status() if not i["live"]],
+                "realtor": ctx.get("realtor"), "csrf": ctx.get("csrf", "")}
+        return TEMPLATES.TemplateResponse(request, name, {**base, **ctx}, status_code=status_code)
+
+    # --- sessions ------------------------------------------------------------
+    def csrf_for(token: str) -> str:
+        return hmac.new(cfg.app_secret.encode(), ("csrf:" + token).encode(), hashlib.sha256).hexdigest()[:32]
+
+    def current(request: Request, db=Depends(get_db)):
+        token = request.cookies.get(SESSION_COOKIE, "")
+        data = sec.verify(cfg.app_secret, "session", token) if token else None
+        realtor = db.get(Realtor, data["rid"]) if data else None
+        if realtor is None:
+            nxt = quote(str(request.url.path))
+            raise HTTPException(status_code=303, headers={"Location": f"/login?next={nxt}"})
+        return realtor, csrf_for(token), db
+
+    def check_csrf(request: Request, sent: str) -> None:
+        token = request.cookies.get(SESSION_COOKIE, "")
+        if not token or not hmac.compare_digest(sent or "", csrf_for(token)):
+            raise HTTPException(status_code=403, detail="Form expired. Go back and try again.")
+
+    def start_session(realtor_id: str, nxt: str = "/inbox") -> RedirectResponse:
+        if not nxt.startswith("/") or nxt.startswith("//"):
+            nxt = "/inbox"
+        resp = RedirectResponse(nxt, status_code=303)
+        token = sec.sign(cfg.app_secret, "session", {"rid": realtor_id, "n": pysecrets.token_hex(4)}, SESSION_TTL)
+        resp.set_cookie(SESSION_COOKIE, token, max_age=SESSION_TTL, httponly=True, samesite="lax",
+                        secure=cfg.app_base_url.startswith("https://"))
+        return resp
+
+    def require_dev():
+        if not cfg.dev_mode:
+            raise HTTPException(status_code=404)
+
+    # --- health ----------------------------------------------------------------
+    @app.get("/healthz")
+    def healthz(db=Depends(get_db)):
+        queued = db.scalar(select(func.count()).select_from(Job).where(Job.status == "queued"))
+        return {"ok": True, "dev_mode": cfg.dev_mode, "queued_jobs": queued,
+                "integrations": {i["name"]: ("live" if i["live"] else "dummy") for i in cfg.integration_status()}}
+
+    # --- webhooks ------------------------------------------------------------
+    @app.post("/webhooks/postmark/inbound")
+    async def postmark_inbound(request: Request, db=Depends(get_db)):
+        if cfg.postmark_webhook_auth:
+            expected = "Basic " + base64.b64encode(
+                f"{cfg.postmark_inbound_user}:{cfg.postmark_inbound_password}".encode()).decode()
+            if not hmac.compare_digest(request.headers.get("authorization", ""), expected):
+                raise HTTPException(status_code=401)
+        elif not cfg.dev_mode:
+            raise HTTPException(status_code=401, detail="Inbound webhook auth is not configured.")
+        try:
+            payload = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="Expected JSON.")
+        result = ingest_postmark(db, payload)
+        # Always 200 for handled cases so Postmark doesn't retry a duplicate or an unknown address.
+        return {"ok": True, "status": result.status, "inquiry_id": result.inquiry_id}
+
+    @app.post("/webhooks/twilio/sms")
+    async def twilio_sms(request: Request, db=Depends(get_db)):
+        form = {k: v for k, v in (await request.form()).items()}
+        if cfg.twilio_webhook_auth:
+            url = cfg.app_base_url + request.url.path + (f"?{request.url.query}" if request.url.query else "")
+            if not twilio_signature_ok(cfg.twilio_auth_token, url, form, request.headers.get("x-twilio-signature", "")):
+                raise HTTPException(status_code=403)
+        elif not cfg.dev_mode:
+            raise HTTPException(status_code=403, detail="Twilio signature checking is not configured.")
+        result = ingest_twilio(db, form)
+        reply = ""
+        if result.status == "help":
+            realtor = db.get(Realtor, result.realtor_id)
+            reply = f"<Message>{escape(realtor.name)}'s line. Reply STOP to opt out.</Message>"
+        return Response(f'<?xml version="1.0" encoding="UTF-8"?><Response>{reply}</Response>',
+                        media_type="application/xml")
+
+    # --- login -----------------------------------------------------------------
+    @app.get("/login", response_class=HTMLResponse)
+    def login_page(request: Request, next: str = "/inbox", sent: int = 0, db=Depends(get_db)):
+        demo = db.scalars(select(Realtor).order_by(Realtor.created_at)).all() if cfg.dev_mode else []
+        return render(request, "login.html", {"next": next, "sent": sent, "demo": demo})
+
+    @app.post("/login")
+    def login_submit(request: Request, email: str = Form(...), next: str = Form("/inbox"), db=Depends(get_db)):
+        realtor = db.scalar(select(Realtor).where(func.lower(Realtor.email) == email.strip().lower()))
+        if realtor:
+            token = sec.sign(cfg.app_secret, "login", {"rid": realtor.id}, LOGIN_TTL)
+            link = f"{cfg.app_base_url}/auth?token={token}&next={quote(next)}"
+            svc.outbox.send(db, realtor, Outgoing("email", realtor.email,
+                                                  f"Sign in to Real:\n\n{link}\n\nThis link expires in 15 minutes.",
+                                                  subject="Your sign-in link"), purpose="login_link")
+            db.commit()
+        return RedirectResponse(f"/login?sent=1&next={quote(next)}", status_code=303)
+
+    @app.get("/auth")
+    def auth(token: str, next: str = "/inbox"):
+        data = sec.verify(cfg.app_secret, "login", token)
+        if not data:
+            return RedirectResponse("/login?expired=1", status_code=303)
+        return start_session(data["rid"], next)
+
+    @app.post("/login/dev")
+    def login_dev(realtor_id: str = Form(...), db=Depends(get_db), _=Depends(require_dev)):
+        if not db.get(Realtor, realtor_id):
+            raise HTTPException(status_code=404)
+        return start_session(realtor_id)
+
+    @app.post("/logout")
+    def logout():
+        resp = RedirectResponse("/login", status_code=303)
+        resp.delete_cookie(SESSION_COOKIE)
+        return resp
+
+    # --- approval app ----------------------------------------------------------
+    @app.get("/")
+    def home():
+        return RedirectResponse("/inbox", status_code=303)
+
+    @app.get("/inbox", response_class=HTMLResponse)
+    def inbox(request: Request, status: str = "pending", ctx=Depends(current)):
+        realtor, csrf, db = ctx
+        status = status if status in STATUSES else "pending"
+        stmt = select(InquiryRow).where(InquiryRow.realtor_id == realtor.id)
+        if status != "all":
+            stmt = stmt.where(InquiryRow.status == status)
+        if status == "pending":
+            stmt = stmt.order_by(InquiryRow.urgency_rank, InquiryRow.received_at)
+        else:
+            stmt = stmt.order_by(InquiryRow.received_at.desc())
+        items = db.scalars(stmt.limit(200)).all()
+        counts = dict(db.execute(select(InquiryRow.status, func.count()).where(InquiryRow.realtor_id == realtor.id)
+                                 .group_by(InquiryRow.status)).all())
+        processing = counts.get("received", 0) + counts.get("processing", 0)
+        return render(request, "inbox.html", {"realtor": realtor, "csrf": csrf, "items": items, "status": status,
+                                              "counts": counts, "statuses": STATUSES, "processing": processing})
+
+    @app.get("/i/{inquiry_id}", response_class=HTMLResponse)
+    def inquiry_page(request: Request, inquiry_id: str, ctx=Depends(current), error: str = ""):
+        realtor, csrf, db = ctx
+        row = db.get(InquiryRow, inquiry_id)
+        if row is None or row.realtor_id != realtor.id:
+            raise HTTPException(status_code=404)
+        events = db.scalars(select(Event).where(Event.inquiry_id == row.id).order_by(Event.at, Event.id)).all()
+        sent = db.scalars(select(MessageOut).where(MessageOut.inquiry_id == row.id, MessageOut.purpose == "reply")
+                          .order_by(MessageOut.created_at)).all()
+        raw = db.get(RawMessage, row.raw_message_id) if row.raw_message_id else None
+        return render(request, "inquiry.html", {"realtor": realtor, "csrf": csrf, "row": row, "events": events,
+                                                "sent": sent, "raw": raw, "error": error})
+
+    @app.post("/i/{inquiry_id}/approve")
+    def approve_route(request: Request, inquiry_id: str, body: str = Form(...), subject: str = Form(None),
+                      csrf_token: str = Form(...), ctx=Depends(current)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        try:
+            approve(db, svc, realtor, inquiry_id, body=body, subject=subject)
+        except ActionError as e:
+            return RedirectResponse(f"/i/{inquiry_id}?error={quote(str(e))}", status_code=303)
+        return RedirectResponse("/inbox?done=sent", status_code=303)
+
+    @app.post("/i/{inquiry_id}/reject")
+    def reject_route(request: Request, inquiry_id: str, csrf_token: str = Form(...), reason: str = Form(""),
+                     ctx=Depends(current)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        try:
+            reject(db, realtor, inquiry_id, reason or None)
+        except ActionError as e:
+            return RedirectResponse(f"/i/{inquiry_id}?error={quote(str(e))}", status_code=303)
+        return RedirectResponse("/inbox?done=rejected", status_code=303)
+
+    # --- settings ----------------------------------------------------------------
+    @app.get("/settings", response_class=HTMLResponse)
+    def settings_page(request: Request, ctx=Depends(current), saved: int = 0):
+        realtor, csrf, db = ctx
+        channels = {c.kind: c.value for c in db.scalars(select(Channel).where(Channel.realtor_id == realtor.id))}
+        crm = db.scalar(select(CrmConnection).where(CrmConnection.realtor_id == realtor.id))
+        key_mask = sec.mask(sec.decrypt(cfg.app_secret, crm.api_key_encrypted)) if crm and crm.api_key_encrypted else ""
+        return render(request, "settings.html", {
+            "realtor": realtor, "csrf": csrf, "channels": channels, "crm": crm, "key_mask": key_mask, "saved": saved,
+            "forward_to": cfg.inbound_address_for(channels.get("email_inbound", "")),
+            "sms_webhook": f"{cfg.app_base_url}/webhooks/twilio/sms",
+            "email_webhook": f"{cfg.app_base_url}/webhooks/postmark/inbound"})
+
+    @app.post("/settings")
+    def settings_save(request: Request, ctx=Depends(current), csrf_token: str = Form(...),
+                      name: str = Form(...), phone: str = Form(""), brokerage: str = Form(""),
+                      dre_number: str = Form(""), markets: str = Form(""), showing_availability: str = Form(""),
+                      tone: str = Form(""), signature: str = Form(""), ai_disclosure: str = Form(""),
+                      mode: str = Form("draft_only"), email_from: str = Form(""), sms_number: str = Form(""),
+                      crm_kind: str = Form("local"), crm_api_key: str = Form("")):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        realtor.name = name.strip() or realtor.name
+        realtor.phone = e164(phone)
+        realtor.brokerage, realtor.dre_number = brokerage.strip(), dre_number.strip()
+        realtor.markets = [m.strip() for m in markets.split(",") if m.strip()]
+        realtor.showing_availability, realtor.tone = showing_availability.strip(), tone.strip()
+        realtor.signature, realtor.ai_disclosure = signature.strip(), ai_disclosure.strip()
+        realtor.mode = mode if mode in ("draft_only", "auto_safe") else "draft_only"
+        for kind, value in (("email_from", email_from.strip().lower()), ("sms_number", e164(sms_number))):
+            ch = db.scalar(select(Channel).where(Channel.realtor_id == realtor.id, Channel.kind == kind))
+            if value:
+                taken = db.scalar(select(Channel).where(Channel.kind == kind, Channel.value == value,
+                                                        Channel.realtor_id != realtor.id))
+                if taken:
+                    raise HTTPException(status_code=409, detail=f"{value} belongs to another account.")
+                if ch:
+                    ch.value = value
+                else:
+                    db.add(Channel(realtor_id=realtor.id, kind=kind, value=value))
+            elif ch:
+                db.delete(ch)
+        crm = db.scalar(select(CrmConnection).where(CrmConnection.realtor_id == realtor.id))
+        if crm is None:
+            crm = CrmConnection(realtor_id=realtor.id)
+            db.add(crm)
+        crm.kind = crm_kind if crm_kind in ("local", "followupboss") else "local"
+        if crm_api_key.strip():
+            crm.api_key_encrypted = sec.encrypt(cfg.app_secret, crm_api_key.strip())
+        log_event(db, "settings_saved", f"realtor:{realtor.id}", realtor.id, None, mode=realtor.mode, crm=crm.kind)
+        db.commit()
+        return RedirectResponse("/settings?saved=1", status_code=303)
+
+    # --- briefing (the read-and-summarize agent) ---------------------------------
+    @app.get("/briefing", response_class=HTMLResponse)
+    def briefing_page(request: Request, ctx=Depends(current)):
+        realtor, csrf, db = ctx
+        return render(request, "briefing.html", {"realtor": realtor, "csrf": csrf, "answer": None,
+                                                 "question": "", "presets": PRESETS})
+
+    @app.post("/briefing", response_class=HTMLResponse)
+    def briefing_run(request: Request, ctx=Depends(current), csrf_token: str = Form(...),
+                     preset: str = Form(""), question: str = Form("")):
+        realtor, csrf, db = ctx
+        check_csrf(request, csrf_token)
+        prompt = PRESETS.get(preset) or question.strip() or PRESETS["brief"]
+        agent = RealtorAgent(connector_for(db, cfg, realtor.id), client=svc.llm, settings=llm_settings(cfg))
+        result = agent.ask(prompt)
+        log_event(db, "briefing_run", f"realtor:{realtor.id}", realtor.id, None, preset=preset or None,
+                  tools=[c.name for c in result.tool_calls])
+        db.commit()
+        return render(request, "briefing.html", {"realtor": realtor, "csrf": csrf, "answer": result,
+                                                 "question": question, "presets": PRESETS, "preset": preset})
+
+    # --- dev tools -------------------------------------------------------------------
+    @app.get("/dev", response_class=HTMLResponse)
+    def dev_page(request: Request, db=Depends(get_db), _=Depends(require_dev), msg: str = ""):
+        realtors = db.scalars(select(Realtor).order_by(Realtor.created_at)).all()
+        chans = db.scalars(select(Channel)).all()
+        outbox = db.scalars(select(MessageOut).order_by(MessageOut.created_at.desc()).limit(40)).all()
+        jobs = dict(db.execute(select(Job.status, func.count()).group_by(Job.status)).all())
+        samples = json.loads(SAMPLES_PATH.read_text()) if SAMPLES_PATH.exists() else {"emails": [], "sms": []}
+        names = {r.id: r.name for r in realtors}
+        return render(request, "dev.html", {"realtors": realtors, "chans": chans, "outbox": outbox, "jobs": jobs,
+                                            "samples": samples, "names": names, "msg": msg,
+                                            "integrations": cfg.integration_status()})
+
+    @app.post("/dev/simulate/email")
+    def dev_sim_email(db=Depends(get_db), _=Depends(require_dev), mailbox_hash: str = Form(...),
+                      from_addr: str = Form(...), subject: str = Form(""), body: str = Form(...)):
+        payload = {"From": from_addr, "FromFull": {"Email": from_addr, "Name": ""}, "Subject": subject,
+                   "TextBody": body, "MailboxHash": mailbox_hash, "MessageID": "sim-" + pysecrets.token_hex(8),
+                   "Date": now().strftime("%a, %d %b %Y %H:%M:%S +0000"),
+                   "ToFull": [{"Email": f"leads+{mailbox_hash}@inbound.example", "MailboxHash": mailbox_hash}]}
+        r = ingest_postmark(db, payload)
+        return RedirectResponse(f"/dev?msg={quote('Email: ' + r.status)}", status_code=303)
+
+    @app.post("/dev/simulate/sms")
+    def dev_sim_sms(db=Depends(get_db), _=Depends(require_dev), to: str = Form(...), from_number: str = Form(...),
+                    body: str = Form(...)):
+        r = ingest_twilio(db, {"To": to, "From": from_number, "Body": body,
+                               "MessageSid": "SMsim" + pysecrets.token_hex(8)})
+        return RedirectResponse(f"/dev?msg={quote('Text: ' + r.status)}", status_code=303)
+
+    @app.post("/dev/simulate/samples")
+    def dev_sim_samples(db=Depends(get_db), _=Depends(require_dev)):
+        samples = json.loads(SAMPLES_PATH.read_text())
+        statuses = []
+        for e in samples["emails"]:
+            statuses.append(ingest_postmark(db, {
+                "From": e["from_addr"], "FromFull": {"Email": e["from_addr"]}, "Subject": e["subject"],
+                "TextBody": e["body"], "MailboxHash": "alex-demo", "MessageID": "sim-" + pysecrets.token_hex(8),
+                "Date": now().strftime("%a, %d %b %Y %H:%M:%S +0000")}).status)
+        for s in samples["sms"]:
+            statuses.append(ingest_twilio(db, {"To": "+15105550199", "From": s["from_number"], "Body": s["body"],
+                                               "MessageSid": "SMsim" + pysecrets.token_hex(8)}).status)
+        return RedirectResponse(f"/dev?msg={quote(f'{len(statuses)} sample messages: ' + ', '.join(statuses))}",
+                                status_code=303)
+
+    @app.post("/dev/run-worker")
+    def dev_run_worker(_=Depends(require_dev)):
+        n = run_once(database, svc)
+        return RedirectResponse(f"/dev?msg={quote(f'Worker ran {n} job(s).')}", status_code=303)
+
+    @app.post("/dev/reset")
+    def dev_reset(_=Depends(require_dev)):
+        database.drop_all()
+        database.create_all()
+        with database.session() as db:
+            seed_demo(db)
+        return RedirectResponse("/dev?msg=Database+reset+and+demo+data+loaded.", status_code=303)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException):
+        if exc.status_code == 303:
+            return RedirectResponse(exc.headers["Location"], status_code=303)
+        if request.url.path.startswith("/webhooks") or request.url.path == "/healthz":
+            return JSONResponse({"ok": False, "detail": exc.detail}, status_code=exc.status_code)
+        return render(request, "error.html", {"code": exc.status_code, "detail": exc.detail}, status_code=exc.status_code)
+
+    return app
+
+
+def twilio_signature_ok(auth_token: str, url: str, params: dict, signature: str) -> bool:
+    """Twilio's documented scheme: HMAC-SHA1 over the URL plus sorted key+value pairs, base64."""
+    data = url + "".join(k + str(params[k]) for k in sorted(params))
+    digest = hmac.new(auth_token.encode(), data.encode(), hashlib.sha1).digest()
+    return hmac.compare_digest(base64.b64encode(digest).decode(), signature or "")

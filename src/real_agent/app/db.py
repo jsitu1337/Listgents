@@ -1,0 +1,255 @@
+"""Database tables. SQLite for local testing, Postgres (e.g. Supabase) in production.
+
+Every table except `realtors` carries `realtor_id`, and every query in the app
+filters by it. If you later expose these tables through Supabase's own client
+APIs, add row-level security policies on `realtor_id` as well.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    create_engine,
+    event,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)  # stored as naive UTC
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Realtor(Base):
+    __tablename__ = "realtors"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str] = mapped_column(String(320), unique=True)  # login + notifications
+    phone: Mapped[str | None] = mapped_column(String(32))  # personal cell, for review alerts
+    brokerage: Mapped[str | None] = mapped_column(String(200))
+    dre_number: Mapped[str | None] = mapped_column(String(64))
+    markets: Mapped[list] = mapped_column(JSON, default=list)
+    showing_availability: Mapped[str | None] = mapped_column(Text)
+    tone: Mapped[str | None] = mapped_column(Text)
+    signature: Mapped[str | None] = mapped_column(Text)
+    ai_disclosure: Mapped[str | None] = mapped_column(Text)
+    mode: Mapped[str] = mapped_column(String(16), default="draft_only")  # draft_only | auto_safe
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+    def profile(self) -> dict:
+        """The realtor block the model sees."""
+        return {
+            "name": self.name,
+            "brokerage": self.brokerage,
+            "phone": self.phone,
+            "email": self.email,
+            "dre_number": self.dre_number,
+            "markets": self.markets or [],
+            "showing_availability": self.showing_availability,
+            "tone": self.tone,
+            "signature": self.signature,
+        }
+
+
+class Channel(Base):
+    """How messages reach a realtor: inbound email hash, Twilio number, sending domain/address."""
+
+    __tablename__ = "channels"
+    __table_args__ = (UniqueConstraint("kind", "value"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(32))  # email_inbound | sms_number | email_from
+    value: Mapped[str] = mapped_column(String(320))
+
+
+class CrmConnection(Base):
+    __tablename__ = "crm_connections"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True, unique=True)
+    kind: Mapped[str] = mapped_column(String(32), default="local")  # local | followupboss
+    api_key_encrypted: Mapped[str | None] = mapped_column(Text)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class ContactRow(Base):
+    __tablename__ = "contacts"
+    __table_args__ = (UniqueConstraint("realtor_id", "ext_id"),)
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    ext_id: Mapped[str] = mapped_column(String(64))
+    data: Mapped[dict] = mapped_column(JSON)  # the Contact dataclass, serialized
+
+
+class ActivityRow(Base):
+    __tablename__ = "activities"
+    __table_args__ = (UniqueConstraint("realtor_id", "ext_id"),)
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    ext_id: Mapped[str] = mapped_column(String(64))
+    contact_ext_id: Mapped[str] = mapped_column(String(64), index=True)
+    data: Mapped[dict] = mapped_column(JSON)
+
+
+class ListingRow(Base):
+    __tablename__ = "listings"
+    __table_args__ = (UniqueConstraint("realtor_id", "ext_id"),)
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    ext_id: Mapped[str] = mapped_column(String(64))
+    data: Mapped[dict] = mapped_column(JSON)
+
+
+class DealRow(Base):
+    __tablename__ = "deals"
+    __table_args__ = (UniqueConstraint("realtor_id", "ext_id"),)
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    ext_id: Mapped[str] = mapped_column(String(64))
+    data: Mapped[dict] = mapped_column(JSON)
+
+
+class RawMessage(Base):
+    """Every webhook body exactly as received. Keep these: they become test fixtures."""
+
+    __tablename__ = "raw_messages"
+    __table_args__ = (UniqueConstraint("provider", "provider_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str | None] = mapped_column(ForeignKey("realtors.id"), index=True)
+    provider: Mapped[str] = mapped_column(String(32))  # postmark | twilio | simulator
+    provider_id: Mapped[str] = mapped_column(String(255))
+    payload: Mapped[dict] = mapped_column(JSON)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class InquiryRow(Base):
+    __tablename__ = "inquiries"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    raw_message_id: Mapped[str | None] = mapped_column(ForeignKey("raw_messages.id"))
+    source: Mapped[str] = mapped_column(String(32))
+    channel: Mapped[str] = mapped_column(String(16))
+    received_at: Mapped[datetime] = mapped_column(DateTime)
+    name: Mapped[str | None] = mapped_column(String(200))
+    email: Mapped[str | None] = mapped_column(String(320))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    property_address: Mapped[str | None] = mapped_column(String(300))
+    property_url: Mapped[str | None] = mapped_column(Text)
+    subject: Mapped[str | None] = mapped_column(Text)
+    message: Mapped[str] = mapped_column(Text)
+    sms_consent: Mapped[bool] = mapped_column(Boolean, default=False)
+    contact_ext_id: Mapped[str | None] = mapped_column(String(64))
+    contact_name: Mapped[str | None] = mapped_column(String(200))
+    matched_by: Mapped[str | None] = mapped_column(String(16))
+    listing_address: Mapped[str | None] = mapped_column(String(300))
+    triage: Mapped[dict | None] = mapped_column(JSON)
+    draft: Mapped[dict | None] = mapped_column(JSON)
+    decision: Mapped[dict | None] = mapped_column(JSON)
+    # received -> processing -> pending | sent | ignored | error ; pending -> sent | rejected
+    status: Mapped[str] = mapped_column(String(16), default="received", index=True)
+    urgency_rank: Mapped[int] = mapped_column(Integer, default=3)
+    llm_mode: Mapped[str | None] = mapped_column(String(16))  # live | mock
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now, onupdate=now)
+
+
+class MessageOut(Base):
+    __tablename__ = "messages_out"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    inquiry_id: Mapped[str | None] = mapped_column(ForeignKey("inquiries.id"), index=True)
+    purpose: Mapped[str] = mapped_column(String(32))  # reply | review_alert | login_link
+    channel: Mapped[str] = mapped_column(String(16))  # email | sms
+    to: Mapped[str] = mapped_column(String(320))
+    from_: Mapped[str | None] = mapped_column("from", String(320))
+    subject: Mapped[str | None] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)
+    provider: Mapped[str] = mapped_column(String(32))  # postmark | twilio | dry_run
+    provider_id: Mapped[str | None] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(32))  # sent | logged | failed
+    error: Mapped[str | None] = mapped_column(Text)
+    edited: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class Consent(Base):
+    __tablename__ = "consents"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    phone: Mapped[str] = mapped_column(String(32), index=True)
+    status: Mapped[str] = mapped_column(String(16))  # granted | revoked
+    method: Mapped[str] = mapped_column(String(64))  # texted_first | keyword_start | keyword_stop | manual
+    at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class Event(Base):
+    """Append-only audit log."""
+
+    __tablename__ = "events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    realtor_id: Mapped[str | None] = mapped_column(ForeignKey("realtors.id"), index=True)
+    inquiry_id: Mapped[str | None] = mapped_column(ForeignKey("inquiries.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(48))
+    actor: Mapped[str] = mapped_column(String(64))  # system | worker | realtor:<id> | webhook
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(32))  # process_inquiry
+    ref_id: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="queued", index=True)  # queued|running|done|failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    run_after: Mapped[datetime] = mapped_column(DateTime, default=now)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now, onupdate=now)
+
+
+class Database:
+    def __init__(self, url: str):
+        kwargs = {}
+        if url.startswith("sqlite"):
+            kwargs["connect_args"] = {"check_same_thread": False}
+        self.engine = create_engine(url, future=True, **kwargs)
+        if url.startswith("sqlite"):
+            @event.listens_for(self.engine, "connect")
+            def _fk_on(dbapi_conn, _):  # enforce foreign keys and allow a reader during writes
+                cur = dbapi_conn.cursor()
+                cur.execute("PRAGMA foreign_keys=ON")
+                cur.execute("PRAGMA journal_mode=WAL")
+                cur.close()
+        self.SessionLocal = sessionmaker(self.engine, expire_on_commit=False, future=True)
+
+    def create_all(self) -> None:
+        Base.metadata.create_all(self.engine)
+
+    def drop_all(self) -> None:
+        Base.metadata.drop_all(self.engine)
+
+    def session(self) -> Session:
+        return self.SessionLocal()
+
+
+def log_event(db: Session, kind: str, actor: str, realtor_id: str | None = None,
+              inquiry_id: str | None = None, **detail) -> None:
+    db.add(Event(kind=kind, actor=actor, realtor_id=realtor_id, inquiry_id=inquiry_id, detail=detail))

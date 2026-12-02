@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Real{% endblock %}</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef6f9,#06222e);--card:light-dark(#fff,#0c3242);--ink:light-dark(#06222e,#e3f2f7);--soft:light-dark(#4b6b77,#9fc0cc);--line:light-dark(#c8dde5,#24505f);--pink:#e0216a;--pinkbg:light-dark(#ffe3ee,#4a1430);--ok:light-dark(#0b6b4f,#5fd3a8);--okbg:light-dark(#e2f5ee,#0f3b30);--warnbg:light-dark(#fff3e0,#3d2a10);--warn:light-dark(#8a4b00,#ffc37d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif}
+a{color:inherit}
+header.top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 18px;padding:12px max(4vw,14px);background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{font-weight:700;font-size:19px;text-decoration:none;letter-spacing:-.01em}
+nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav a{flex:none}
+nav a{text-decoration:none;padding:8px 12px;border-radius:999px;font-size:15px;min-height:40px;display:inline-flex;align-items:center}
+nav a.on{background:var(--ink);color:var(--bg)}
+.who{font-size:14px;color:var(--soft);display:flex;gap:10px;align-items:center}
+main{max-width:860px;margin:0 auto;padding:18px max(4vw,14px) 60px}
+h1{font-size:26px;line-height:1.15;margin:6px 0 14px}
+h2{font-size:18px;margin:22px 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:0 0 12px}
+.dummy{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:14px}
+.dummy b{color:inherit}
+.muted{color:var(--soft)}.small{font-size:14px}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--bg);font-size:13px;font-weight:600;white-space:nowrap;border:1px solid var(--line)}
+.pill.hot{background:var(--pinkbg);color:var(--pink);border-color:transparent}
+.pill.ok{background:var(--okbg);color:var(--ok);border-color:transparent}
+.flag{display:block;background:var(--pinkbg);border-radius:8px;padding:8px 12px;margin:6px 0;font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;border-radius:12px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);font:600 16px system-ui,sans-serif;cursor:pointer;text-decoration:none}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.small{min-height:36px;padding:6px 12px;font-size:14px}
+.btn:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+input,textarea,select{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:120px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.tabs a{text-decoration:none;padding:6px 12px;border-radius:999px;border:1px solid var(--line);font-size:14px;background:var(--card)}
+.tabs a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.item{display:block;text-decoration:none}
+.item:hover{border-color:var(--ink)}
+.item .top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
+.item .name{font-weight:700;font-size:17px}
+.msg{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:12px 14px;font-size:15px;overflow-wrap:anywhere}
+dl.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0;font-size:15px}
+dl.kv dt{color:var(--soft)}dl.kv dd{margin:0;overflow-wrap:anywhere}
+ul{padding-left:20px;margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--soft);font-weight:600}
+.scroll{overflow-x:auto}
+.notice{background:var(--okbg);color:var(--ok);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:15px}
+.err{background:var(--pinkbg);color:var(--pink);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:15px}
+.who form{display:inline}
+@media(max-width:640px){header.top{grid-template-columns:auto auto}header.top nav{grid-column:1/-1;grid-row:2}.who{justify-self:end}}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 16px}
+@media(max-width:640px){.grid2{grid-template-columns:minmax(0,1fr)}h1{font-size:23px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/inbox">Real</a>
+  {% if realtor %}
+  <nav>
+    {% set p = request.url.path %}
+    <a href="/inbox" class="{{ 'on' if p.startswith('/inbox') or p.startswith('/i/') }}">Inbox</a>
+    <a href="/briefing" class="{{ 'on' if p.startswith('/briefing') }}">Briefing</a>
+    <a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">Settings</a>
+    {% if cfg.dev_mode %}<a href="/dev" class="{{ 'on' if p.startswith('/dev') }}">Dev</a>{% endif %}
+  </nav>
+  <div class="who">{{ realtor.name }}
+    <form method="post" action="/logout" style="margin:0"><button class="btn ghost small" type="submit">Sign out</button></form>
+  </div>
+  {% elif cfg.dev_mode %}<nav><a href="/login">Sign in</a><a href="/dev" class="{{ 'on' if request.url.path.startswith('/dev') }}">Dev</a></nav>{% endif %}
+</header>
+<main>
+{% if dummy %}
+<div class="dummy"><b>Test mode.</b> {{ dummy|length }} of {{ cfg.integration_status()|length }} connections not set up, so nothing is really sent{% if not cfg.llm_live %} and drafts come from a rule-based stand-in, not Claude{% endif %}.{% if cfg.dev_mode %} <a href="/dev">Details</a>{% endif %}</div>
+{% endif %}
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>
