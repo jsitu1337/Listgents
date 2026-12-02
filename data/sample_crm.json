@@ -1,0 +1,94 @@
+{
+  "_comment": "Fictional sample data for development. Dates are set around late November 2026.",
+  "contacts": [
+    {
+      "id": "c1", "name": "Maria Gonzalez", "type": "buyer", "stage": "active",
+      "email": "maria.g@example.com", "phone": "510-555-0101", "source": "Zillow",
+      "budget_min": 950000, "budget_max": 1200000, "areas": ["Alameda", "San Leandro"],
+      "tags": ["pre-approved", "first-time buyer"],
+      "notes": "Pre-approved for a jumbo loan up to $1.15M. Needs 3 bed for growing family. Wants walkable to a park. Husband works in SF, ferry access is a plus.",
+      "created_on": "2026-09-14", "last_contacted_on": "2026-11-27"
+    },
+    {
+      "id": "c2", "name": "David and Priya Chen", "type": "seller", "stage": "active",
+      "email": "chens@example.com", "phone": "510-555-0102", "source": "Past client referral",
+      "areas": ["Alameda"], "tags": ["listing"],
+      "notes": "Selling 1418 Pacific Ave to move closer to Priya's parents in Sacramento. Motivated, want to close before end of February.",
+      "created_on": "2026-08-02", "last_contacted_on": "2026-11-25"
+    },
+    {
+      "id": "c3", "name": "Tom Whitaker", "type": "buyer", "stage": "nurture",
+      "email": "twhitaker@example.com", "source": "Open house",
+      "budget_min": 700000, "budget_max": 850000, "areas": ["Oakland", "Alameda"],
+      "tags": ["condo", "investor-curious"],
+      "notes": "Met at 1418 Pacific open house. Renting now, lease ends in April. Interested in condos or a small duplex to house-hack. Not pre-approved yet.",
+      "created_on": "2026-10-05", "last_contacted_on": "2026-10-19"
+    },
+    {
+      "id": "c4", "name": "Linda Park", "type": "both", "stage": "under_contract",
+      "email": "linda.park@example.com", "phone": "510-555-0104", "source": "Sphere",
+      "budget_min": 1400000, "budget_max": 1650000, "areas": ["Alameda", "Piedmont"],
+      "tags": ["move-up", "contingent"],
+      "notes": "Buying 2210 Clinton Ave contingent on selling her condo at 455 Atlantic Ave #3. Inspection contingency on Clinton removes Dec 5.",
+      "created_on": "2026-06-20", "last_contacted_on": "2026-11-29"
+    },
+    {
+      "id": "c5", "name": "Marcus Johnson", "type": "buyer", "stage": "new",
+      "email": "mjohnson@example.com", "phone": "510-555-0105", "source": "Website form",
+      "budget_max": 1000000, "areas": ["San Leandro"],
+      "tags": ["relocation"],
+      "notes": "Relocating from Denver for a job at a hospital in Oakland, starts Feb 1. Submitted website form Nov 24 asking about 3 bed homes near Bay-O-Vista. No reply sent yet.",
+      "created_on": "2026-11-24"
+    },
+    {
+      "id": "c6", "name": "Grace Okafor", "type": "past_client", "stage": "closed",
+      "email": "grace.o@example.com", "source": "Sphere", "areas": ["Alameda"],
+      "tags": ["referral source", "closed 2025"],
+      "notes": "Bought on Encinal Ave in March 2025. Has referred two people. Home anniversary in March.",
+      "created_on": "2024-11-10", "last_contacted_on": "2026-08-30"
+    },
+    {
+      "id": "c7", "name": "Kevin Nguyen", "type": "buyer", "stage": "active",
+      "email": "kev.nguyen@example.com", "phone": "510-555-0107", "source": "Referral from Grace Okafor",
+      "budget_min": 1100000, "budget_max": 1350000, "areas": ["Alameda", "Bay Farm"],
+      "tags": ["pre-approved", "wrote offer"],
+      "notes": "Lost a multiple-offer situation on Bay Farm in early November (came in 2nd). Discouraged. Wants newer construction, 2-car garage.",
+      "created_on": "2026-09-28", "last_contacted_on": "2026-11-08"
+    },
+    {
+      "id": "c8", "name": "Sandra Ruiz", "type": "seller", "stage": "nurture",
+      "email": "sruiz@example.com", "source": "Mailer",
+      "areas": ["San Leandro"], "tags": ["spring listing", "needs repairs"],
+      "notes": "Inherited her mother's house on Estudillo Ave. Thinking about listing in spring after clearing it out. Asked for a CMA and a list of contractors.",
+      "created_on": "2026-10-22", "last_contacted_on": "2026-11-03"
+    }
+  ],
+  "activities": [
+    {"id": "a1", "contact_id": "c1", "type": "showing", "occurred_on": "2026-11-22", "summary": "Toured 3 homes in Alameda. Loved 1812 Grand St but worried about the small backyard. Not into the Park St condo.", "direction": "outbound"},
+    {"id": "a2", "contact_id": "c1", "type": "text", "occurred_on": "2026-11-27", "summary": "Maria asked if we can see 1812 Grand again this weekend with her husband and whether the seller would consider $1.08M.", "direction": "inbound"},
+    {"id": "a3", "contact_id": "c1", "type": "email", "occurred_on": "2026-11-15", "summary": "Sent 6 new listings matching 3bd in Alameda/San Leandro under $1.2M.", "direction": "outbound"},
+    {"id": "a4", "contact_id": "c2", "type": "meeting", "occurred_on": "2026-11-18", "summary": "Reviewed first two weeks on market. 2 open houses, 41 visitors, 1 second showing. No offers. Discussed possible price adjustment after Thanksgiving if no offers.", "direction": "outbound"},
+    {"id": "a5", "contact_id": "c2", "type": "call", "occurred_on": "2026-11-25", "summary": "David asked for an update on feedback from the second showing. Told him I'd follow up with the buyer's agent. Haven't heard back yet.", "direction": "inbound"},
+    {"id": "a6", "contact_id": "c3", "type": "email", "occurred_on": "2026-10-19", "summary": "Sent intro to two lenders for pre-approval and a primer on house hacking duplexes in Oakland.", "direction": "outbound"},
+    {"id": "a7", "contact_id": "c3", "type": "note", "occurred_on": "2026-10-05", "summary": "Met at the Pacific Ave open house. Friendly, analytical, wants numbers on rental income.", "direction": null},
+    {"id": "a8", "contact_id": "c4", "type": "call", "occurred_on": "2026-11-29", "summary": "Inspection on 2210 Clinton came back with roof needing repair in 2-3 years and some dry rot. Linda wants to ask for a $15k credit. Need to send repair request before Dec 5.", "direction": "outbound"},
+    {"id": "a9", "contact_id": "c4", "type": "email", "occurred_on": "2026-11-20", "summary": "Atlantic Ave condo: received an offer at $705k, countered at $720k. Buyer's agent says they'll respond after the holiday.", "direction": "inbound"},
+    {"id": "a10", "contact_id": "c5", "type": "note", "occurred_on": "2026-11-24", "summary": "Website form submitted: 'Moving from Denver in late January, looking for 3bd near Bay-O-Vista, budget up to $1M. Can we chat this week?'", "direction": "inbound"},
+    {"id": "a11", "contact_id": "c6", "type": "text", "occurred_on": "2026-08-30", "summary": "Sent a quick hello and thanked her for referring Kevin.", "direction": "outbound"},
+    {"id": "a12", "contact_id": "c7", "type": "call", "occurred_on": "2026-11-08", "summary": "Told Kevin his Bay Farm offer came in 2nd. He was disappointed, said he might take a break until January.", "direction": "outbound"},
+    {"id": "a13", "contact_id": "c7", "type": "showing", "occurred_on": "2026-11-01", "summary": "Second visit to 3 Bayview Ct on Bay Farm. Decided to write at $1.31M.", "direction": "outbound"},
+    {"id": "a14", "contact_id": "c8", "type": "call", "occurred_on": "2026-11-03", "summary": "Sandra asked for a CMA on the Estudillo house and names of a few contractors for paint and flooring. Promised both by mid-November.", "direction": "inbound"}
+  ],
+  "listings": [
+    {"id": "l1", "address": "1418 Pacific Ave", "city": "Alameda", "status": "active", "list_price": 1295000, "beds": 3, "baths": 2, "sqft": 1650, "listed_on": "2026-11-04", "seller_contact_id": "c2", "description": "1920s craftsman, updated kitchen, detached garage."},
+    {"id": "l2", "address": "455 Atlantic Ave #3", "city": "Alameda", "status": "active", "list_price": 729000, "beds": 2, "baths": 2, "sqft": 1080, "listed_on": "2026-10-21", "seller_contact_id": "c4", "description": "Top-floor condo, in-unit laundry, one parking space."},
+    {"id": "l3", "address": "870 Marina Blvd", "city": "San Leandro", "status": "sold", "list_price": 899000, "beds": 3, "baths": 2, "sqft": 1500, "listed_on": "2026-07-10", "description": "Sold over asking in August."}
+  ],
+  "deals": [
+    {"id": "d1", "contact_id": "c2", "side": "sell", "stage": "lead", "value": 1295000, "listing_id": "l1", "expected_close_on": "2027-02-15", "next_step": "Get second-showing feedback; discuss price adjustment."},
+    {"id": "d2", "contact_id": "c4", "side": "buy", "stage": "under_contract", "value": 1525000, "expected_close_on": "2026-12-19", "next_step": "Send repair request for $15k credit before Dec 5 inspection deadline."},
+    {"id": "d3", "contact_id": "c4", "side": "sell", "stage": "offer", "value": 720000, "listing_id": "l2", "expected_close_on": "2026-12-30", "next_step": "Chase buyer's agent for response to $720k counter."},
+    {"id": "d4", "contact_id": "c1", "side": "buy", "stage": "showing", "value": 1100000, "next_step": "Schedule second showing of 1812 Grand; pull comps for a $1.08M offer."},
+    {"id": "d5", "contact_id": "c7", "side": "buy", "stage": "lost", "value": 1310000, "next_step": "Check in about restarting search in January."}
+  ]
+}
