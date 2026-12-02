@@ -1,0 +1,13 @@
+{
+  "_comment": "Fictional realtor used for sample replies. Each customer fills this in during onboarding.",
+  "name": "Alex Rivera",
+  "brokerage": "Bayside Realty Group",
+  "phone": "510-555-0100",
+  "email": "alex@example.com",
+  "dre_number": "DRE #00000000",
+  "markets": ["Alameda", "San Leandro", "Oakland"],
+  "showing_availability": "Weekdays after 4pm, Saturdays 9am-5pm, Sundays by appointment",
+  "tone": "Warm, brief and professional. First name basis. No exclamation-point overload.",
+  "ai_disclosure": "(Sent by Alex's assistant. Alex will follow up personally.)",
+  "signature":"Alex Rivera\nBayside Realty Group | DRE #00000000\n510-555-0100"
+}

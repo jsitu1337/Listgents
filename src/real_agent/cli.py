@@ -1,22 +1,36 @@
 """Command line entry point.
 
+Ask about your book of business:
     real-agent brief                      # daily briefing
     real-agent pipeline                   # pipeline summary
     real-agent stale                      # leads gone quiet
     real-agent contact "Maria Gonzalez"   # one-contact summary
     real-agent ask "Who's looking in Alameda under $1.2M?"
     real-agent chat                       # interactive, keeps context
+
+Handle inbound inquiries:
+    real-agent inbox                      # process data/sample_inquiries.json
+    real-agent inbox --mode auto_safe     # let safe showing requests go out on their own
+    real-agent queue                      # replies waiting for approval
+    real-agent approve <id> [--body "edited text"]
+    real-agent reject <id>
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+import textwrap
 from datetime import date
 
 from real_agent.agent import PRESETS, AgentResult, RealtorAgent, contact_summary_prompt
 from real_agent.config import Settings
 from real_agent.connectors.sample import DEFAULT_SAMPLE_PATH, JsonCRMConnector
+from real_agent.inbox import DEFAULT_INQUIRIES_PATH, load_inquiries
+from real_agent.inbox.policy import MODES
+from real_agent.inbox.queue import DEFAULT_QUEUE_PATH, ApprovalQueue, DryRunSender
+
+NEEDS_KEY = {*PRESETS, "contact", "ask", "chat", "inbox"}
 
 
 def _print_result(result: AgentResult, verbose: bool) -> None:
@@ -26,9 +40,33 @@ def _print_result(result: AgentResult, verbose: bool) -> None:
         for call in result.tool_calls:
             flag = " (error)" if call.is_error else ""
             print(f"tool: {call.name} {call.input}{flag}", file=sys.stderr)
-        print(
-            f"tokens: {result.input_tokens} in / {result.output_tokens} out", file=sys.stderr
-        )
+        print(f"tokens: {result.input_tokens} in / {result.output_tokens} out", file=sys.stderr)
+
+
+def _indent(text: str) -> str:
+    return textwrap.indent(text, "    ")
+
+
+def _print_item(item: dict) -> None:
+    inq, tri, dec = item["inquiry"], item["triage"], item["decision"]
+    who = item.get("contact") or inq.get("name") or inq.get("email") or inq.get("phone")
+    tag = f"existing contact (by {item['matched_by']})" if item.get("contact") else "new lead"
+    print(f"[{item['status'].upper()}] {item['id']}  {tri['urgency'].upper()} · {tri['intent']} · {inq['source']}")
+    print(f"  From: {who} - {tag}")
+    if item.get("listing"):
+        print(f"  About your listing: {item['listing']}")
+    print(f"  Summary: {tri['summary']}")
+    if tri.get("needs_realtor"):
+        print(f"  Needs you: {tri.get('needs_realtor_reason') or 'yes'}")
+    for r in dec["reasons"]:
+        print(f"  - {r}")
+    for f in dec.get("flags", []):
+        print(f"  ! {f}")
+    if item.get("draft"):
+        d = item["draft"]
+        print(f"  Draft ({d['channel']} to {d['to']}):")
+        print(_indent(d["body"]))
+    print()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -39,27 +77,74 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--today", type=date.fromisoformat,
                         help="Pretend today is this date (YYYY-MM-DD). Useful with sample data.")
     parser.add_argument("--model", help="Override the Claude model.")
+    parser.add_argument("--queue-file", default=str(DEFAULT_QUEUE_PATH))
     parser.add_argument("-v", "--verbose", action="store_true", help="Show tool calls and token usage.")
 
     sub = parser.add_subparsers(dest="command", required=True)
     for name in PRESETS:
         sub.add_parser(name)
-    p_contact = sub.add_parser("contact")
-    p_contact.add_argument("name")
-    p_ask = sub.add_parser("ask")
-    p_ask.add_argument("question", nargs="+")
+    sub.add_parser("contact").add_argument("name")
+    sub.add_parser("ask").add_argument("question", nargs="+")
     sub.add_parser("chat")
+    p_inbox = sub.add_parser("inbox")
+    p_inbox.add_argument("--file", default=str(DEFAULT_INQUIRIES_PATH))
+    p_inbox.add_argument("--mode", choices=MODES, default="draft_only")
+    sub.add_parser("queue")
+    p_approve = sub.add_parser("approve")
+    p_approve.add_argument("id")
+    p_approve.add_argument("--body", help="Send this text instead of the draft.")
+    sub.add_parser("reject").add_argument("id")
 
     args = parser.parse_args(argv)
+
+    queue = ApprovalQueue(args.queue_file)
+    if args.command == "queue":
+        pending = queue.pending()
+        if not pending:
+            print("Nothing waiting for approval.")
+        for item in pending:
+            _print_item(item)
+        return 0
+    if args.command == "approve":
+        item = queue.approve(args.id, DryRunSender(), edited_body=args.body)
+        print(f"Approved {args.id}. (Dry run: sending is not connected yet.)")
+        return 0
+    if args.command == "reject":
+        queue.reject(args.id)
+        print(f"Rejected {args.id}.")
+        return 0
 
     settings = Settings.from_env()
     if args.model:
         settings.model = args.model
-    if not settings.api_key:
+    if args.command in NEEDS_KEY and not settings.api_key:
         print("Set ANTHROPIC_API_KEY (in your shell or a .env file).", file=sys.stderr)
         return 2
 
-    agent = RealtorAgent(JsonCRMConnector(args.data), settings=settings, today=args.today)
+    connector = JsonCRMConnector(args.data)
+
+    if args.command == "inbox":
+        from real_agent.inbox.pipeline import InquiryPipeline
+
+        pipeline = InquiryPipeline(connector, settings=settings, mode=args.mode, queue=queue, today=args.today)
+        inquiries = load_inquiries(args.file)
+        print(f"Processing {len(inquiries)} inquiries in {args.mode} mode...\n")
+        totals = {"input": 0, "output": 0}
+        for inq in inquiries:
+            result = pipeline.process(inq)
+            totals["input"] += result.tokens["input"]
+            totals["output"] += result.tokens["output"]
+            _print_item(queue.get(inq.id))
+        counts = {}
+        for inq in inquiries:
+            s = queue.get(inq.id)["status"]
+            counts[s] = counts.get(s, 0) + 1
+        print("Done: " + ", ".join(f"{n} {s}" for s, n in counts.items()))
+        if args.verbose:
+            print(f"tokens: {totals['input']} in / {totals['output']} out", file=sys.stderr)
+        return 0
+
+    agent = RealtorAgent(connector, settings=settings, today=args.today)
 
     if args.command == "chat":
         print("Ask about your contacts, deals and listings. 'reset' clears context, 'exit' quits.")

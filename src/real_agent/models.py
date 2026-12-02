@@ -7,7 +7,7 @@ agent and its tools never depend on a specific CRM's schema.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 
@@ -78,11 +78,32 @@ class Deal:
         return _serialize(asdict(self))
 
 
+@dataclass
+class Inquiry:
+    """One inbound message from a lead, normalized across sources and channels."""
+
+    id: str
+    source: str  # "zillow" | "realtor_com" | "sms" | "website" | "email"
+    channel: str  # "email" | "sms"  (how a reply would go back)
+    received_at: datetime
+    message: str
+    name: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    property_address: str | None = None
+    property_url: str | None = None
+    subject: str | None = None
+    sms_consent: bool = False  # lead texted us first or opted in on the portal form
+
+    def to_dict(self) -> dict[str, Any]:
+        return _serialize(asdict(self))
+
+
 def _serialize(d: dict[str, Any]) -> dict[str, Any]:
     """Turn dates into ISO strings and drop empty fields to keep tool output compact."""
     out: dict[str, Any] = {}
     for k, v in d.items():
         if v is None or v == [] or v == "":
             continue
-        out[k] = v.isoformat() if isinstance(v, date) else v
+        out[k] = v.isoformat() if isinstance(v, (date, datetime)) else v
     return out

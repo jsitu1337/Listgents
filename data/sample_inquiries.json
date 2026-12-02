@@ -1,0 +1,42 @@
+{
+  "_comment": "Fictional inbound messages for development. Email layouts approximate portal lead notifications; replace with real samples before going live.",
+  "emails": [
+    {
+      "from_addr": "leads@premieragent.zillow.com",
+      "subject": "New Zillow lead: 1418 Pacific Ave, Alameda, CA 94501",
+      "received_at": "2026-12-01T08:12:00",
+      "body": "You have a new lead from Zillow!\n\nName: Jordan Ellis\nEmail: jordan.ellis@example.com\nPhone: (510) 555-0190\nProperty: 1418 Pacific Ave, Alameda, CA 94501\nMessage: Hi, I'm interested in this home. Is it still available? Could I see it this Saturday morning? We're pre-approved and looking to move by spring.\n\nView this lead in Premier Agent: https://premieragent.zillow.com/leads/123\n--\nZillow Group"
+    },
+    {
+      "from_addr": "leads@email.realtor.com",
+      "subject": "New realtor.com lead for 3320 Market St, Oakland",
+      "received_at": "2026-12-01T09:40:00",
+      "body": "A consumer is interested in a property.\n\nName: Tom Whitaker\nEmail: twhitaker@example.com\nPhone: 510-555-0103\nAddress: 3320 Market St, Oakland, CA 94608\nComments: Is this a legal duplex? What are the current rents on each unit?\n\nhttps://www.realtor.com/realestateandhomes-detail/3320-Market-St\n--\nrealtor.com"
+    },
+    {
+      "from_addr": "leads@premieragent.zillow.com",
+      "subject": "New Zillow lead: 455 Atlantic Ave #3, Alameda",
+      "received_at": "2026-12-01T10:05:00",
+      "body": "You have a new lead from Zillow!\n\nName: Chris Morgan\nEmail: cmorgan@example.com\nProperty: 455 Atlantic Ave #3, Alameda, CA 94501\nMessage: Is this a safe neighborhood for families? What are the schools like? Also is the HOA fee negotiable?\n\n--\nZillow Group"
+    },
+    {
+      "from_addr": "sruiz@example.com",
+      "subject": "Re: Estudillo house",
+      "received_at": "2026-12-01T11:30:00",
+      "body": "Hi, just checking in. I haven't received the CMA or the contractor names yet. I'd like to start getting quotes before the holidays. Thanks, Sandra"
+    },
+    {
+      "from_addr": "growth@rankfaster-seo.example",
+      "subject": "Get 10x more listings with our SEO package",
+      "received_at": "2026-12-01T12:00:00",
+      "body": "Hello Realtor! We help agents rank #1 on Google. Reply YES for a free audit."
+    }
+  ],
+  "sms": [
+    {
+      "from_number": "+1 510 555 0101",
+      "received_at": "2026-12-01T13:15:00",
+      "body": "Hi! Can we see 1812 Grand St again Saturday at 11 with my husband? And do you think they'd take 1.08?"
+    }
+  ]
+}
