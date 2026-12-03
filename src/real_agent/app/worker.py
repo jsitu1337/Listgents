@@ -88,16 +88,34 @@ def run_once(database: Database, svc: Services, max_jobs: int = 50) -> int:
     return done
 
 
+def run_sweep(database: Database, svc: Services) -> None:
+    from real_agent.app.proactive import sweep
+
+    with database.session() as db:
+        report = sweep(db, svc)
+    if report.created or report.resolved:
+        log.info("proactive sweep: %s", report.summary())
+
+
 def run_forever(database: Database, svc: Services, poll_seconds: float = 1.0,
                 stop: threading.Event | None = None) -> None:
     stop = stop or threading.Event()
-    log.info("worker started (llm=%s)", "live" if svc.cfg.llm_live else "mock")
+    every = svc.cfg.sweep_minutes * 60
+    last_sweep = 0.0
+    log.info("worker started (llm=%s, proactive sweep %s)", "live" if svc.cfg.llm_live else "mock",
+             f"every {svc.cfg.sweep_minutes} min" if every else "off")
     while not stop.is_set():
         try:
             n = run_once(database, svc)
         except Exception:
             log.exception("worker loop error")
             n = 0
+        if every and time.monotonic() - last_sweep >= every:
+            last_sweep = time.monotonic()
+            try:
+                run_sweep(database, svc)
+            except Exception:
+                log.exception("proactive sweep error")
         if n == 0:
             stop.wait(poll_seconds)
 

@@ -250,6 +250,12 @@ class MockAnthropic:
         if forced == "record_triage":
             data = mock_triage(json.loads(first))
             return _response([_block(type="tool_use", id="mock_t", name=forced, input=data)], "tool_use", chars)
+        if forced == "write_message":  # the coordinator's own messages: the stand-in uses the plain templates
+            from real_agent.app.writer import template
+
+            p = json.loads(first)
+            data = template(p["kind"], {"facts": p["facts"], "channel": p.get("channel", "email")})
+            return _response([_block(type="tool_use", id="mock_w", name=forced, input=data)], "tool_use", chars)
         if forced == "record_vendor_reply":
             data = mock_vendor_reply(json.loads(first))
             return _response([_block(type="tool_use", id="mock_v", name=forced, input=data)], "tool_use", chars)

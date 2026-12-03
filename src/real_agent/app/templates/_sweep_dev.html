@@ -1,0 +1,15 @@
+{% if cfg.dev_mode %}
+<details class="card small">
+  <summary><b>Dev: run the proactive check</b> <span class="muted">(normally every 15 minutes in the background)</span></summary>
+  <form method="post" action="/dev/sweep" class="row" style="margin-top:8px">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+    <label for="sw-h" style="margin:0">Pretend it's</label>
+    <select id="sw-h" name="hours" style="width:auto">
+      <option value="0">now</option><option value="12">12 hours from now</option><option value="24">tomorrow</option>
+      <option value="48">in 2 days</option><option value="72">in 3 days</option><option value="120">in 5 days</option>
+    </select>
+    <button class="btn ghost small">Run check</button>
+  </form>
+  <p class="tiny muted" style="margin:6px 0 0">Jumps ahead are one-way: what it creates stays. Use Reset database on the Dev page to start over.</p>
+</details>
+{% endif %}

@@ -1,0 +1,12 @@
+{# Open heads-ups from the proactive loop. Expects heads, csrf, next; optional listings (id -> listing) #}
+<div class="card heads" style="padding:2px 0">
+  {% for n in heads %}
+  <div class="head {{ n.kind }}">
+    <span class="hk">{{ {"late": "Late", "tight": "Tight", "overdue": "Finished?", "unbooked": "Book soon", "reask": "No reply"}.get(n.kind, "Heads-up") }}</span>
+    <div class="ht">{{ n.text }}
+      {% if n.listing_id %}<a class="small" href="/listings/{{ n.listing_id }}{% if n.task_id %}/t/{{ n.task_id }}{% endif %}">Open</a>{% endif %}</div>
+    <form method="post" action="/nudges/{{ n.id }}/dismiss"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+      <button class="btn link tiny" title="Hide this heads-up">Dismiss</button></form>
+  </div>
+  {% endfor %}
+</div>

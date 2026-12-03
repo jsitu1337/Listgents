@@ -48,6 +48,11 @@
 {% with states=cost_states %}{% include "_costs.html" %}{% endwith %}
 {% endif %}
 
+{% if heads %}
+<h2>Heads-up</h2>
+{% with next="/listings/" ~ l.id %}{% include "_heads.html" %}{% endwith %}
+{% endif %}
+
 {% if actions %}
 <h2>Needs you <span class="count" style="vertical-align:3px">{{ actions|length }}</span></h2>
 <div class="card" style="padding:4px 0">

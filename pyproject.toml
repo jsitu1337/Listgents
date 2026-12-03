@@ -34,6 +34,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 "real_agent.app" = ["templates/*.html"]
 "real_agent.migrations" = ["script.py.mako"]
+"real_agent.prompts" = ["*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

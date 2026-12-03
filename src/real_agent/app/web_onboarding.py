@@ -54,15 +54,28 @@ def save_rules(db, realtor, form) -> None:
             if v is not None:
                 caps[trade] = v
     st.trade_caps = caps or None
+    st.auto_followups = bool(form.get("auto_followups"))
+    hours = _int(form.get("followup_hours"))
+    st.followup_hours = max(4, min(hours, 168)) if hours else None
+    st.auto_checkins = bool(form.get("auto_checkins"))
+    if form.get("digest_channel") in ("email", "sms", "off"):
+        st.digest_channel = form.get("digest_channel")
+    for field, lo, hi in (("digest_hour", 0, 23), ("quiet_start", 0, 23), ("quiet_end", 0, 23)):
+        v = _int(form.get(field))
+        if v is not None and lo <= v <= hi:
+            setattr(st, field, v)
     log_event(db, "rules_saved", f"realtor:{realtor.id}", realtor.id, None, auto_book=st.auto_book,
               cap=st.auto_book_max, trade_caps=caps, on_time_only=st.on_time_only,
               preferred_only=st.preferred_only, auto_send_requests=st.auto_send_requests)
 
 
 def rules_context(db, realtor) -> dict:
+    from real_agent.app.proactive import Prefs
+
     st = co.settings_for(db, realtor.id)
     used = {i.trade for i in co.CATALOG if i.trade}
-    return {"st": st, "trade_caps": st.trade_caps or {}, "trades": co.TRADES,
+    return {"st": st, "trade_caps": st.trade_caps or {}, "trades": co.TRADES, "prefs": Prefs.of(st),
+            "hours": [(h, f"{(h % 12) or 12}{'am' if h < 12 else 'pm'}") for h in range(24)],
             "cap_trades": [(k, v) for k, v in co.TRADES.items() if k in used], "rule": co.describe_rule(st)}
 
 

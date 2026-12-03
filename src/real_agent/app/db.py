@@ -361,6 +361,27 @@ class VendorMessage(Base):
     handled_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+class Nudge(Base):
+    """One thing the proactive loop did or flagged. The unique key makes every check run once."""
+
+    __tablename__ = "nudges"
+    __table_args__ = (UniqueConstraint("realtor_id", "key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    key: Mapped[str] = mapped_column(String(120))  # e.g. followup1:<quote id>, digest:2026-12-04
+    kind: Mapped[str] = mapped_column(String(24))  # followup | reask | checkin | overdue | late | tight | unbooked | stale_quotes | digest
+    audience: Mapped[str] = mapped_column(String(8))  # vendor (a message) | realtor (a heads-up)
+    listing_id: Mapped[str | None] = mapped_column(ForeignKey("coord_listings.id"), index=True)
+    task_id: Mapped[str | None] = mapped_column(ForeignKey("coord_tasks.id"))
+    quote_id: Mapped[str | None] = mapped_column(ForeignKey("quotes.id"))
+    action_id: Mapped[str | None] = mapped_column(ForeignKey("actions.id"))
+    message_id: Mapped[str | None] = mapped_column(ForeignKey("messages_out.id"))
+    text: Mapped[str] = mapped_column(Text)  # the heads-up shown to the realtor, or a note of what was sent
+    status: Mapped[str] = mapped_column(String(12), default="open", index=True)  # open | done | dismissed
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class CoordSettings(Base):
     """The realtor's approval rules for the coordinator."""
 
@@ -377,6 +398,14 @@ class CoordSettings(Base):
     default_items: Mapped[list | None] = mapped_column(JSON)
     default_item_notes: Mapped[dict | None] = mapped_column(JSON)
     days_to_live: Mapped[int | None] = mapped_column(Integer)  # default promise: signing to go-live
+    # Proactive loop
+    auto_followups: Mapped[bool | None] = mapped_column(Boolean)  # send vendor follow-ups without asking
+    followup_hours: Mapped[int | None] = mapped_column(Integer)  # silence before the first follow-up
+    auto_checkins: Mapped[bool | None] = mapped_column(Boolean)  # send day-before check-ins without asking
+    digest_hour: Mapped[int | None] = mapped_column(Integer)  # local hour for the morning digest
+    digest_channel: Mapped[str | None] = mapped_column(String(8))  # email | sms | off
+    quiet_start: Mapped[int | None] = mapped_column(Integer)  # no vendor messages from this local hour...
+    quiet_end: Mapped[int | None] = mapped_column(Integer)  # ...until this one
 
 
 def engine_options(url: str) -> dict:

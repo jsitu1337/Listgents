@@ -42,6 +42,7 @@ class AppConfig:
     database_url: str = "sqlite:///./.real_agent/real.db"
     run_worker_in_process: bool = True
     auto_migrate: bool = True  # apply pending migrations on start; off = refuse to start on an old schema
+    sweep_minutes: int = 15  # how often the worker runs the proactive loop; 0 = never
     timezone: str = "America/Los_Angeles"  # how times are shown in the app
 
     # --- Claude -------------------------------------------------------
@@ -84,6 +85,7 @@ class AppConfig:
             database_url=_env("DATABASE_URL", "sqlite:///./.real_agent/real.db"),
             run_worker_in_process=_flag("RUN_WORKER_IN_PROCESS", dev),
             auto_migrate=_flag("AUTO_MIGRATE", True),
+            sweep_minutes=int(_env("SWEEP_MINUTES", "15")),
             timezone=_env("APP_TIMEZONE", "America/Los_Angeles"),
             anthropic_api_key=_env("ANTHROPIC_API_KEY"),
             model=_env("REAL_AGENT_MODEL", "claude-sonnet-5-5"),

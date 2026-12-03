@@ -5,8 +5,12 @@
 {% if done %}<div class="notice">{{ done }}</div>{% endif %}
 {% if error %}<div class="err">{{ error }}</div>{% endif %}
 <p class="eyebrow">Needs you</p>
-<h1>{% if total or replies %}{% if total %}{{ total }} message{{ 's' if total != 1 }} ready to go{% else %}{{ replies|length }} repl{{ 'ies' if replies|length != 1 else 'y' }} to check{% endif %}{% else %}You're all caught up{% endif %}</h1>
+<h1>{% if not total and not replies and heads %}{{ heads|length }} heads-up{{ 's' if heads|length != 1 }}{% elif total or replies %}{% if total %}{{ total }} message{{ 's' if total != 1 }} ready to go{% else %}{{ replies|length }} repl{{ 'ies' if replies|length != 1 else 'y' }} to check{% endif %}{% else %}You're all caught up{% endif %}</h1>
 <p class="muted" style="margin-top:-6px">The coordinator drafted these. Nothing reaches a vendor or seller until you send it, except what your <a href="/rules">approval rules</a> allow.</p>
+{% if heads %}
+<h2>Heads-up <span class="count" style="vertical-align:3px">{{ heads|length }}</span></h2>
+{% with next="/actions" %}{% include "_heads.html" %}{% endwith %}
+{% endif %}
 {% if replies %}
 <h2>Vendor replies to check <span class="count" style="vertical-align:3px">{{ replies|length }}</span></h2>
 <p class="small muted" style="margin-top:-4px">The agent read these but wasn't sure enough to record them. Check what it found, then record or dismiss.</p>
@@ -29,4 +33,5 @@
   {% endfor %}
 </div>
 {% endif %}
+{% with next="/actions" %}{% include "_sweep_dev.html" %}{% endwith %}
 {% endblock %}

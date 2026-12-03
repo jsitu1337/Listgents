@@ -102,6 +102,16 @@ def _service_command(args) -> int:
             r = seed_demo(db)
         print(f"Demo data loaded. Sign in as {r.email} (dev mode has a one-click sign-in).")
         return 0
+    if args.command == "sweep":
+        from datetime import datetime
+
+        from real_agent.app.proactive import sweep
+        from real_agent.app.service import Services
+
+        at = datetime.fromisoformat(args.at) if args.at else None
+        with database.session() as db:
+            print(sweep(db, Services.from_config(cfg), at=at).summary())
+        return 0
     if args.command == "worker":
         from real_agent.app.service import Services
         from real_agent.app.worker import run_forever
@@ -148,12 +158,14 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("worker", help="Run the background worker on its own.")
     sub.add_parser("initdb", help="Create or upgrade database tables (same as migrate).")
     sub.add_parser("migrate", help="Apply pending database migrations.")
+    p_sweep = sub.add_parser("sweep", help="Run the proactive loop once (follow-ups, check-ins, heads-ups, digest).")
+    p_sweep.add_argument("--at", help="Pretend it's this time, e.g. 2026-12-05T09:00:00-08:00 (testing).")
     sub.add_parser("makemigration", help="Autogenerate a migration from model changes.").add_argument("message")
     sub.add_parser("seed", help="Create tables and load the two demo realtors.")
 
     args = parser.parse_args(argv)
 
-    if args.command in {"serve", "worker", "initdb", "seed", "migrate", "makemigration"}:
+    if args.command in {"serve", "worker", "initdb", "seed", "migrate", "makemigration", "sweep"}:
         return _service_command(args)
 
     queue = ApprovalQueue(args.queue_file)

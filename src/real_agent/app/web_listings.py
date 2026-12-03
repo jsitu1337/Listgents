@@ -17,7 +17,8 @@ import secrets as pysecrets
 from real_agent.app import coordinator as co
 from real_agent.app import vendor_inbox as vi
 from real_agent.app.db import (
-    LISTING_STAGES, Action, Channel, CoordListing, CoordTask, Event, Quote, Vendor, VendorMessage, log_event,
+    LISTING_STAGES, Action, Channel, CoordListing, CoordTask, Event, Nudge, Quote, Vendor, VendorMessage, log_event,
+    now,
 )
 from real_agent.app.ingest import ingest_postmark, ingest_twilio
 from real_agent.app.seed import e164
@@ -27,7 +28,7 @@ STAGE_LABELS = {"pitch": "Pitch", "signed": "Signed", "prep": "In prep", "live":
                 "in_escrow": "In escrow", "closed": "Closed"}
 ACTION_LABELS = {"quote_request": "Quote request", "booking": "Booking", "decline": "Decline",
                  "reschedule": "Reschedule", "seller_update": "Seller update", "cost_summary": "Cost summary",
-                 "vendor_reply": "Answer vendor"}
+                 "vendor_reply": "Answer vendor", "followup": "Follow-up", "checkin": "Day-before check-in"}
 COST_STATES = {"not_asked": "Not asked yet", "asking": "Waiting on quotes", "quoted": "Quotes in",
                "booked": "Booked", "done": "Done"}
 
@@ -165,10 +166,12 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         events = [e for e in events if (e.detail or {}).get("listing_id") == listing.id][:12]
         settings = co.settings_for(db, realtor.id)
         cs = co.cost_summary(db, listing)
+        heads = db.scalars(select(Nudge).where(Nudge.listing_id == listing.id, Nudge.audience == "realtor",
+                                               Nudge.status == "open").order_by(Nudge.created_at)).all()
         db.commit()
         return render(request, "listing.html", {
             "realtor": realtor, "csrf": csrf, "l": listing, "s": s, "tl": _timeline(s, today), "today": today,
-            "actions": actions, "received": received, "vendors": vendors, "events": events, "cs": cs,
+            "actions": actions, "received": received, "vendors": vendors, "events": events, "cs": cs, "heads": heads,
             "settings": settings, "rule": co.describe_rule(settings, listing), "cap": co.cap_for(settings, listing),
             "trade_caps": settings.trade_caps or {}, "trades_map": co.TRADES,
             "stages": STAGE_LABELS, "stage_list": LISTING_STAGES, "labels": ACTION_LABELS, "trades": co.TRADES,
@@ -431,8 +434,10 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
                               "cands": vi.candidates(db, vm),
                               "task": db.get(CoordTask, vm.task_id) if vm.task_id else None,
                               "listing": listings.get(vm.listing_id)})
+        heads = db.scalars(select(Nudge).where(Nudge.realtor_id == realtor.id, Nudge.audience == "realtor",
+                                               Nudge.status == "open").order_by(Nudge.created_at)).all()
         db.commit()
-        return render(request, "actions.html", {"replies": reply_ctx, "today": today_fn(),"realtor": realtor, "csrf": csrf, "groups": groups, "total": len(rows),
+        return render(request, "actions.html", {"replies": reply_ctx, "today": today_fn(), "heads": heads,"realtor": realtor, "csrf": csrf, "groups": groups, "total": len(rows),
                                                 "listings": listings, "labels": ACTION_LABELS, "recent": recent,
                                                 "done": done, "error": error, "rule": co.describe_rule(settings)})
 
@@ -586,3 +591,36 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             vm = fresh.get(VendorMessage, r.vendor_message_id)
             msg = vm.outcome or f"Reply received ({vm.status})."
         return back(dest, done=("To check: " if vm.status == "review" else "") + msg)
+
+    # --- the proactive loop's heads-ups -----------------------------------------------------------
+    @app.post("/nudges/{nudge_id}/dismiss")
+    def nudge_dismiss(request: Request, nudge_id: str, ctx=Depends(current), csrf_token: str = Form(...),
+                      next: str = Form("/actions")):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        n = own(db, Nudge, nudge_id, realtor)
+        n.status, n.resolved_at = "dismissed", now()
+        log_event(db, "nudge_dismissed", f"realtor:{realtor.id}", realtor.id, None, listing_id=n.listing_id, key=n.key)
+        db.commit()
+        return back(_safe_next(next, "/actions"), done="Dismissed. It won't come back for this.")
+
+    @app.post("/dev/sweep")
+    def dev_sweep(request: Request, ctx=Depends(current), csrf_token: str = Form(...), hours: str = Form("0"),
+                  next: str = Form("/actions")):
+        """Dev only: run the proactive loop now, optionally pretending it's some hours later."""
+        if not cfg.dev_mode:
+            raise HTTPException(status_code=404)
+        from datetime import datetime, timezone
+
+        from real_agent.app.proactive import sweep
+
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        try:
+            offset = int(hours or 0)
+        except ValueError:
+            offset = 0
+        at = datetime.now(timezone.utc) + timedelta(hours=offset)
+        report = sweep(db, svc, at=at, realtor_id=realtor.id)
+        when = "now" if not offset else f"as if it were {offset} hours from now"
+        return back(_safe_next(next, "/actions"), done=f"Ran the proactive check {when}. {report.summary()}")

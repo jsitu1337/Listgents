@@ -203,6 +203,12 @@ table.costs tfoot th.num{font:600 18px var(--serif)}
 details.tradecaps{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}details.tradecaps>summary{cursor:pointer}
 .sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sum .card{margin:0}.sum h3{margin:0}
 @media(max-width:860px){.ob-grid,.sum{grid-template-columns:minmax(0,1fr)}}
+/* heads-ups */
+.head{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:10px;align-items:start;padding:11px 16px;border-bottom:1px solid var(--line)}
+.head:last-child{border-bottom:0}
+.hk{font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;text-align:center;background:var(--warnbg);color:var(--warn)}
+.head.late .hk{background:var(--latebg);color:var(--late)}
+.ht{font-size:14.5px}.ht a{margin-left:6px}
 {% block style %}{% endblock %}
 </style>
 </head>

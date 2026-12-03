@@ -133,6 +133,23 @@ Each task page shows the full conversation with each vendor. In dev mode, **Dev:
 reply through the real inbox** on a task page pushes a typed message through the real webhook
 code and worker.
 
+## Proactive loop and prompts
+
+The worker runs a check every 15 minutes (`SWEEP_MINUTES`; `real-agent sweep` runs it once, and
+`--at` pretends it's another time). It follows up with vendors who haven't answered (twice, then
+asks the next vendor), checks in the day before a booked visit, raises heads-ups in Needs you
+(late, tight, should have finished, starting soon with nobody booked) that clear themselves when
+fixed, and sends the agent a morning summary. Each check fires once (`nudges` table). Messages to
+vendors respect the agent's quiet hours. Details: `src/real_agent/prompts/playbook.md`, code in
+`app/proactive.py`.
+
+What the agent writes is driven by markdown prompts in `src/real_agent/prompts/` (see its README).
+Without `ANTHROPIC_API_KEY` a rule-based stand-in answers with templates; with the key, the same
+prompts go to Claude. Either way, `app/writer.py` rejects any draft with a price or date that isn't
+in the facts, falls back to the template, and adds the signature itself.
+
+In dev mode, **Needs you > Dev: run the proactive check** runs it now or as if hours or days later.
+
 ## Command line
 
 The original CLI still works on the bundled sample files:
@@ -141,12 +158,12 @@ The original CLI still works on the bundled sample files:
 real-agent --today 2026-12-01 brief | stale | pipeline
 real-agent --today 2026-12-01 contact "Linda Park"
 real-agent --today 2026-12-01 inbox [--mode auto_safe]
-real-agent serve | worker | migrate | makemigration "msg" | seed
+real-agent serve | worker | sweep [--at TIME] | migrate | makemigration "msg" | seed
 ```
 
 ## Tests
 
 ```bash
-pytest     # 82 tests, no network, no keys
+pytest     # 106 tests, no network, no keys
 TEST_DATABASE_URL=postgresql://...  pytest tests/test_migrations.py   # also on a throwaway Postgres
 ```
