@@ -90,6 +90,27 @@ Fill in `.env` (see `.env.example`), then:
 5. Each realtor sets their alert phone, sending address, text number and
    (optionally) Follow Up Boss key in Settings.
 
+## Listing coordinator (branch `listing-coordinator`)
+
+Prep work for a listing, from signed to live on MLS, planned and kept on schedule. The
+coordinator drafts every vendor and seller message; the realtor sends or edits each one.
+
+| Page | What the realtor does there |
+| --- | --- |
+| `/listings` | Every listing with its projected go-live, reserve days (late / tight / on track) and what's waiting |
+| `/listings/new` | Address, seller, promised go-live, what the house needs → a dependency-aware plan + drafted quote requests |
+| `/listings/{id}` | Status strip (promised vs projected go-live, reserve, spend), messages waiting, quotes to decide, timeline |
+| `/listings/{id}/t/{task}` | Quotes side by side with their effect on the schedule, book one, ask more vendors, move the date |
+| `/actions` | "Needs you": every drafted quote request, booking, decline, reschedule and seller update, grouped by listing |
+| `/vendors` | The realtor's bench by trade; preferred vendors are asked first |
+
+Booking a vendor whose earliest date is late, or moving a task, pushes everything that depends on it;
+booked vendors downstream get a drafted reschedule note and the seller gets a drafted update if
+go-live moves. In dev mode each task page has **Dev: simulate vendor replies**.
+
+Code: `app/coordinator.py` (plan template, schedule, drafting), `app/web_listings.py` (routes),
+`app/seed_listings.py` (four demo listings in different states), `tests/test_listings.py`.
+
 ## Command line
 
 The original CLI still works on the bundled sample files:
@@ -104,5 +125,5 @@ real-agent serve | worker | initdb | seed
 ## Tests
 
 ```bash
-pytest     # 44 tests, no network, no keys
+pytest     # 53 tests, no network, no keys
 ```

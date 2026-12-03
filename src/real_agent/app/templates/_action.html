@@ -1,0 +1,20 @@
+{# One drafted message waiting for the realtor. Expects: a, csrf, labels, next, open (bool), listing (optional) #}
+<details class="action" {{ 'open' if open }}>
+  <summary>
+    <span class="pill {{ 'warn' if a.kind in ('reschedule','seller_update') else '' }}">{{ labels.get(a.kind, a.kind) }}</span>
+    <span class="why">{{ a.why }}</span>
+    <span class="tiny muted to">{% if listing %}{{ listing.address }} · {% endif %}to {{ a.to_name or a.to or "?" }} · {{ "Text" if a.channel == "sms" else "Email" }}</span>
+  </summary>
+  <form method="post" action="/actions/{{ a.id }}/approve" class="draft">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="tiny muted">To: {{ a.to_name }}{% if a.to %} &lt;{{ a.to }}&gt;{% else %} <b style="color:var(--late)">no contact on file</b>{% endif %}</div>
+    {% if a.channel == 'email' %}<label for="s-{{ a.id }}">Subject</label><input id="s-{{ a.id }}" name="subject" value="{{ a.subject or '' }}">{% endif %}
+    <label for="b-{{ a.id }}">Message <span class="muted" style="font-weight:400">— edit anything before it goes</span></label>
+    <textarea id="b-{{ a.id }}" name="body" rows="{{ 9 if a.channel == 'email' else 6 }}">{{ a.body }}</textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" type="submit">{{ "Send text" if a.channel == "sms" else "Send email" }}</button>
+      <button class="btn ghost" type="submit" formaction="/actions/{{ a.id }}/dismiss">Don't send</button>
+    </div>
+  </form>
+</details>

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Needs you · Real{% endblock %}
+{% block body %}
+{% if done %}<div class="notice">{{ done }}</div>{% endif %}
+{% if error %}<div class="err">{{ error }}</div>{% endif %}
+<p class="eyebrow">Needs you</p>
+<h1>{% if total %}{{ total }} message{{ 's' if total != 1 }} ready to go{% else %}You're all caught up{% endif %}</h1>
+<p class="muted" style="margin-top:-6px">The coordinator drafted these. Nothing reaches a vendor or seller until you send it.</p>
+{% for listing_id, acts in groups.items() %}{% set l = listings[listing_id] %}
+<h2><a href="/listings/{{ l.id }}" style="text-decoration:none">{{ l.address }}</a> <span class="muted small" style="font-family:system-ui">{{ acts|length }} waiting</span></h2>
+<div class="card" style="padding:4px 0">
+  {% for a in acts %}{% with next="/actions", open=loop.first and loop.length < 4, listing=None %}{% include "_action.html" %}{% endwith %}{% endfor %}
+</div>
+{% else %}
+<div class="card muted">New quote requests, bookings and schedule notices will show up here.</div>
+{% endfor %}
+{% if recent %}
+<h2>Recently handled</h2>
+<div class="card small">
+  {% for a in recent %}
+  <div class="spread" style="padding:4px 0"><span>{{ labels.get(a.kind, a.kind) }} to {{ a.to_name }} <span class="muted">· {{ listings[a.listing_id].address }}</span></span>
+  <span><span class="pill {{ 'ok' if a.status == 'sent' else ('late' if a.status == 'failed' else '') }}">{{ a.status }}</span> <span class="muted tiny">{{ a.decided_at|ago }}</span></span></div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

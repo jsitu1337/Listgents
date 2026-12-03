@@ -25,12 +25,13 @@ from real_agent.app import secrets as sec
 from real_agent.app.config import AppConfig
 from real_agent.app.crm import connector_for
 from real_agent.app.db import (
-    Channel, CrmConnection, Database, Event, InquiryRow, Job, MessageOut, RawMessage, Realtor, log_event, now,
+    Action, Channel, CrmConnection, Database, Event, InquiryRow, Job, MessageOut, RawMessage, Realtor, log_event, now,
 )
 from real_agent.app.ingest import ingest_postmark, ingest_twilio
 from real_agent.app.seed import e164, seed_demo
 from real_agent.app.senders import Outgoing
 from real_agent.app.service import ActionError, Services, approve, llm_settings, reject
+from real_agent.app.web_listings import mount as mount_listings
 from real_agent.app.worker import run_once, start_thread
 
 log = logging.getLogger("real_agent.web")
@@ -106,7 +107,14 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
 
     def render(request: Request, name: str, ctx: dict, status_code: int = 200):
         base = {"cfg": cfg, "dummy": [i for i in cfg.integration_status() if not i["live"]],
-                "realtor": ctx.get("realtor"), "csrf": ctx.get("csrf", "")}
+                "realtor": ctx.get("realtor"), "csrf": ctx.get("csrf", ""), "needs_count": 0, "leads_count": 0}
+        if ctx.get("realtor"):
+            with database.session() as s:
+                rid = ctx["realtor"].id
+                base["needs_count"] = s.scalar(select(func.count()).select_from(Action).where(
+                    Action.realtor_id == rid, Action.status == "pending")) or 0
+                base["leads_count"] = s.scalar(select(func.count()).select_from(InquiryRow).where(
+                    InquiryRow.realtor_id == rid, InquiryRow.status == "pending")) or 0
         return TEMPLATES.TemplateResponse(request, name, {**base, **ctx}, status_code=status_code)
 
     # --- sessions ------------------------------------------------------------
@@ -127,9 +135,9 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         if not token or not hmac.compare_digest(sent or "", csrf_for(token)):
             raise HTTPException(status_code=403, detail="Form expired. Go back and try again.")
 
-    def start_session(realtor_id: str, nxt: str = "/inbox") -> RedirectResponse:
+    def start_session(realtor_id: str, nxt: str = "/listings") -> RedirectResponse:
         if not nxt.startswith("/") or nxt.startswith("//"):
-            nxt = "/inbox"
+            nxt = "/listings"
         resp = RedirectResponse(nxt, status_code=303)
         token = sec.sign(cfg.app_secret, "session", {"rid": realtor_id, "n": pysecrets.token_hex(4)}, SESSION_TTL)
         resp.set_cookie(SESSION_COOKIE, token, max_age=SESSION_TTL, httponly=True, samesite="lax",
@@ -184,12 +192,12 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
 
     # --- login -----------------------------------------------------------------
     @app.get("/login", response_class=HTMLResponse)
-    def login_page(request: Request, next: str = "/inbox", sent: int = 0, db=Depends(get_db)):
+    def login_page(request: Request, next: str = "/listings", sent: int = 0, db=Depends(get_db)):
         demo = db.scalars(select(Realtor).order_by(Realtor.created_at)).all() if cfg.dev_mode else []
         return render(request, "login.html", {"next": next, "sent": sent, "demo": demo})
 
     @app.post("/login")
-    def login_submit(request: Request, email: str = Form(...), next: str = Form("/inbox"), db=Depends(get_db)):
+    def login_submit(request: Request, email: str = Form(...), next: str = Form("/listings"), db=Depends(get_db)):
         realtor = db.scalar(select(Realtor).where(func.lower(Realtor.email) == email.strip().lower()))
         if realtor:
             token = sec.sign(cfg.app_secret, "login", {"rid": realtor.id}, LOGIN_TTL)
@@ -201,7 +209,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         return RedirectResponse(f"/login?sent=1&next={quote(next)}", status_code=303)
 
     @app.get("/auth")
-    def auth(token: str, next: str = "/inbox"):
+    def auth(token: str, next: str = "/listings"):
         data = sec.verify(cfg.app_secret, "login", token)
         if not data:
             return RedirectResponse("/login?expired=1", status_code=303)
@@ -222,7 +230,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
     # --- approval app ----------------------------------------------------------
     @app.get("/")
     def home():
-        return RedirectResponse("/inbox", status_code=303)
+        return RedirectResponse("/listings", status_code=303)
 
     @app.get("/inbox", response_class=HTMLResponse)
     def inbox(request: Request, status: str = "pending", ctx=Depends(current)):
@@ -417,6 +425,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
             return JSONResponse({"ok": False, "detail": exc.detail}, status_code=exc.status_code)
         return render(request, "error.html", {"code": exc.status_code, "detail": exc.detail}, status_code=exc.status_code)
 
+    mount_listings(app, current=current, render=render, check_csrf=check_csrf, svc=svc, cfg=cfg)
     return app
 
 

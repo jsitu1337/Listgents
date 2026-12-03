@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}{{ l.address }} · Real{% endblock %}
+{% block body %}
+<div class="crumbs"><a href="/listings">Listings</a> / {{ l.address }}</div>
+{% if request.query_params.get('done') %}<div class="notice">{{ request.query_params.get('done') }}</div>{% endif %}
+{% if request.query_params.get('error') %}<div class="err">{{ request.query_params.get('error') }}</div>{% endif %}
+{% if request.query_params.get('created') %}<div class="notice">Plan created. The coordinator drafted quote requests for each vendor task; they're below, waiting for your OK.</div>{% endif %}
+<div class="spread" style="align-items:flex-end">
+  <div>
+    <h1 style="margin-bottom:2px">{{ l.address }}</h1>
+    <div class="muted">{{ l.city or "" }}{% if l.list_price %} · ${{ "{:,}".format(l.list_price) }}{% endif %}{% if l.beds %} · {{ l.beds }} bd{% endif %}{% if l.baths %} · {{ l.baths }} ba{% endif %}{% if l.sqft %} · {{ "{:,}".format(l.sqft) }} sqft{% endif %}{% if l.seller_name %} · Seller: {{ l.seller_name }}{% endif %}</div>
+  </div>
+  <form method="post" action="/listings/{{ l.id }}/stage" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label for="stage" class="small" style="margin:0">Stage</label>
+    <select id="stage" name="stage" style="width:auto" onchange="this.form.submit()">
+      {% for st in stage_list %}<option value="{{ st }}" {{ 'selected' if st == l.stage }}>{{ stages[st] }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn small ghost">Save</button></noscript>
+  </form>
+</div>
+
+{% set h = s.health if l.stage in ('signed','prep') else 'done' %}
+<div class="status {{ h }}">
+  <div><span>Promised go-live</span><b>{{ l.target_live.strftime('%a %b %-d') if l.target_live else "Not set" }}</b></div>
+  <div><span>Projected go-live</span><b>{{ s.projected_live.strftime('%a %b %-d') if s.projected_live else "—" }}</b></div>
+  <div class="reserve"><span>Reserve</span><b>{% if s.reserve_days is none %}—{% elif s.reserve_days < 0 %}{{ -s.reserve_days }} days late{% else %}{{ s.reserve_days }} day{{ 's' if s.reserve_days != 1 }}{% endif %}</b></div>
+  <div><span>Tasks done</span><b>{{ s.done }} / {{ s.total }}</b></div>
+  <div><span>Booked spend</span><b>${{ "{:,}".format(spent) }}</b></div>
+</div>
+{% if h == 'late' %}<p class="small" style="color:var(--late);margin:-4px 0 0">The plan currently lands after the date you gave the seller. Move a task earlier, book a faster vendor, or send the seller update below.</p>{% endif %}
+
+{% if actions %}
+<h2>Needs you <span class="count" style="vertical-align:3px">{{ actions|length }}</span></h2>
+<div class="card" style="padding:4px 0">
+  {% for a in actions %}{% with next="/listings/" ~ l.id, open=loop.first and actions|length < 4, listing=None %}{% include "_action.html" %}{% endwith %}{% endfor %}
+</div>
+{% endif %}
+
+{% if received %}
+<h2>Quotes in, waiting on a decision</h2>
+<div class="qstrip">
+{% for task_id, qs in received.items() %}{% set v = (s.tasks|selectattr('task.id','equalto',task_id)|first) %}
+  <a class="card item" href="/listings/{{ l.id }}/t/{{ task_id }}">
+    <b>{{ v.task.title }}</b>
+    <div class="small muted">{{ qs|length }} quote{{ 's' if qs|length > 1 }} · ${{ "{:,}".format(qs|map(attribute='amount')|min) }}–${{ "{:,}".format(qs|map(attribute='amount')|max) }}</div>
+    <div class="small" style="margin-top:6px;color:var(--accent);font-weight:600">Compare →</div>
+  </a>
+{% endfor %}
+</div>
+{% endif %}
+
+<h2>Plan</h2>
+<div class="card gantt">
+  <div class="g-head">
+    <div class="g-label"></div>
+    <div class="g-track">
+      {% for t in tl.ticks %}<span class="tick" style="left:{{ t.left }}%">{{ t.label }}</span>{% endfor %}
+    </div>
+  </div>
+  {% for r in tl.rows %}{% set t = r.v.task %}
+  <a class="g-row" href="/listings/{{ l.id }}/t/{{ t.id }}">
+    <div class="g-label">
+      <span class="dot {{ t.status }}"></span>
+      <span class="g-title">{{ t.title }}</span>
+      <span class="tiny muted g-sub">{% if t.vendor_id and vendors.get(t.vendor_id) %}{{ vendors[t.vendor_id].company or vendors[t.vendor_id].name }}{% elif t.trade %}{{ trades.get(t.trade, t.trade) }} · {{ t.status }}{% else %}Your team{% endif %}</span>
+    </div>
+    <div class="g-track">
+      {% for tk in tl.ticks %}<i class="gl" style="left:{{ tk.left }}%"></i>{% endfor %}
+      <span class="g-bar {{ t.status }} {{ 'team' if not t.trade }} {{ 'conflict' if r.v.conflict }}" style="left:{{ r.left }}%;width:{{ r.width }}%" title="{{ r.v.start.strftime('%b %-d') }}{% if r.v.days > 1 %}–{{ r.v.end.strftime('%b %-d') }}{% endif %}{% if r.v.conflict %} · {{ r.v.conflict }}{% endif %}"></span>
+    </div>
+  </a>
+  {% endfor %}
+  <div class="g-overlay">
+    <div class="g-label"></div>
+    <div class="g-track">
+      <i class="today" style="left:{{ tl.today }}%"><em>Today</em></i>
+      {% if tl.target is not none %}<i class="target" style="left:{{ tl.target }}%"><em>Promised</em></i>{% endif %}
+    </div>
+  </div>
+  <div class="legend tiny muted">
+    <span><span class="dot done"></span>Done</span><span><span class="dot booked"></span>Booked</span>
+    <span><span class="dot quoted"></span>Quotes in</span><span><span class="dot requested"></span>Asked</span>
+    <span><span class="dot todo"></span>Not started</span>
+  </div>
+</div>
+
+<div class="grid2">
+  <div>
+    <h2>Details</h2>
+    <div class="card">
+      <dl class="kv">
+        <dt>Seller</dt><dd>{{ l.seller_name or "—" }}</dd>
+        <dt>Contact</dt><dd>{{ l.seller_email or "" }}{% if l.seller_email and l.seller_phone %} · {% endif %}{{ l.seller_phone or "" }}</dd>
+        <dt>Prep starts</dt><dd>{{ l.prep_start.strftime('%b %-d, %Y') if l.prep_start else "—" }}</dd>
+        <dt>Access</dt><dd>{{ l.access_notes or "—" }}</dd>
+      </dl>
+    </div>
+  </div>
+  <div>
+    <h2>Activity</h2>
+    <div class="card small">
+      {% for e in events %}
+      <div class="spread" style="padding:3px 0"><span>{{ e.kind|label|capitalize }}{% if e.detail.task %} · {{ e.detail.task|label }}{% endif %}</span><span class="muted tiny">{{ e.at|ago }}</span></div>
+      {% else %}<span class="muted">Nothing yet.</span>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

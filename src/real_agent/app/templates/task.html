@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}{{ t.title }} · {{ l.address }} · Real{% endblock %}
+{% block body %}
+<div class="crumbs"><a href="/listings">Listings</a> / <a href="/listings/{{ l.id }}">{{ l.address }}</a> / {{ t.title }}</div>
+{% if done %}<div class="notice">{{ done }}</div>{% endif %}
+{% if error %}<div class="err">{{ error }}</div>{% endif %}
+<div class="spread" style="align-items:flex-end">
+  <div>
+    <p class="eyebrow">{{ trades.get(t.trade, "Your team") if t.trade else "Your team" }}</p>
+    <h1 style="margin-bottom:4px">{{ t.title }}</h1>
+    <div class="muted">
+      {{ v.start.strftime('%a %b %-d') }}{% if v.days > 1 %} – {{ v.end.strftime('%a %b %-d') }}{% endif %} · {{ v.days }} day{{ 's' if v.days > 1 }}
+      · <span class="pill">{{ t.status }}</span>
+      {% if t.vendor_id %}· {{ vendors[t.vendor_id].company or vendors[t.vendor_id].name }}{% if t.cost %}, ${{ "{:,}".format(t.cost) }}{% endif %}{% endif %}
+    </div>
+  </div>
+  {% if t.status != 'done' %}
+  <form method="post" action="/listings/{{ l.id }}/t/{{ t.id }}/done"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost">Mark done</button></form>
+  {% endif %}
+</div>
+{% if v.conflict %}<div class="err" style="margin-top:14px">{{ v.conflict }}</div>{% endif %}
+{% if scope %}<p class="small muted" style="margin-top:12px">Scope sent to vendors: {{ scope }}.</p>{% endif %}
+
+{% set got = quotes|selectattr('status','equalto','received')|list %}
+{% set waiting = quotes|selectattr('status','in',['requested'])|list %}
+{% set drafted = quotes|selectattr('status','equalto','draft')|list %}
+{% set settled = quotes|selectattr('status','in',['accepted','declined'])|list %}
+
+{% if t.trade %}
+<h2>Quotes</h2>
+{% if got %}
+<p class="small muted" style="margin-top:-4px">Side by side, no ranking. The schedule effect assumes the vendor starts on their earliest date.</p>
+<div class="quotes">
+  {% for q in got %}{% set vd = vendors[q.vendor_id] %}
+  <div class="card quote">
+    <div class="spread"><b>{{ vd.company or vd.name }}</b>{% if vd.preferred %}<span class="pill ok">Preferred</span>{% endif %}</div>
+    <div class="small muted">{{ vd.name }}</div>
+    <div class="price">${{ "{:,}".format(q.amount) if q.amount else "—" }}</div>
+    <dl class="kv small">
+      <dt>Earliest start</dt><dd>{{ q.earliest.strftime('%a %b %-d') if q.earliest else "—" }}</dd>
+      <dt>Takes</dt><dd>{{ q.duration_days or t.duration_days }} day{{ 's' if (q.duration_days or t.duration_days) > 1 }}</dd>
+      <dt>Includes</dt><dd>{{ q.includes or "—" }}</dd>
+      <dt>Schedule</dt><dd>{% if impact.get(q.id) %}<b style="color:var(--warn)">Starts {{ impact[q.id] }} day{{ 's' if impact[q.id] > 1 }} after plan</b>{% else %}Fits the plan{% endif %}</dd>
+    </dl>
+    {% if q.reply_text %}<div class="msg small" style="margin-top:10px">“{{ q.reply_text }}”</div>{% endif %}
+    <form method="post" action="/quotes/{{ q.id }}/accept" style="margin-top:12px">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn" style="width:100%">Book {{ (vd.company or vd.name).split()[0] }}</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="card small">
+  {% for q in settled %}{% set vd = vendors[q.vendor_id] %}
+  <div class="spread" style="padding:4px 0"><span>{{ vd.company or vd.name }}</span><span><span class="pill {{ 'ok' if q.status == 'accepted' }}">{{ q.status }}</span>{% if q.amount %} ${{ "{:,}".format(q.amount) }}{% endif %}</span></div>
+  {% endfor %}
+  {% for q in waiting %}{% set vd = vendors[q.vendor_id] %}
+  <div class="spread" style="padding:4px 0"><span>{{ vd.company or vd.name }}</span><span class="muted">Asked {{ q.requested_at|ago }}, no reply yet</span></div>
+  {% endfor %}
+  {% for q in drafted %}{% set vd = vendors[q.vendor_id] %}
+  <div class="spread" style="padding:4px 0"><span>{{ vd.company or vd.name }}</span><span class="muted">Request drafted, waiting for your OK</span></div>
+  {% endfor %}
+  {% if not quotes %}<span class="muted">No vendors asked yet.</span>{% endif %}
+  {% if cfg.dev_mode and waiting %}
+  <form method="post" action="/listings/{{ l.id }}/t/{{ t.id }}/simulate" style="margin-top:10px">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="btn ghost small">Dev: simulate vendor replies</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if available and t.status not in ('booked','done') %}
+<details class="card">
+  <summary><b>Ask {{ "more vendors" if quotes else "vendors" }} for a quote</b></summary>
+  <form method="post" action="/listings/{{ l.id }}/t/{{ t.id }}/request" style="margin-top:8px">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    {% for vd in available %}
+    <label class="check"><input type="checkbox" name="vendor_ids" value="{{ vd.id }}" {{ 'checked' if loop.index <= 2 }}> {{ vd.company or vd.name }} <span class="muted" style="font-weight:400">· {{ vd.name }}{% if vd.preferred %} · preferred{% endif %}</span></label>
+    {% endfor %}
+    <p class="small muted">Each vendor gets their own message with just this scope. You'll review them before they go.</p>
+    <button class="btn">Draft requests</button>
+  </form>
+</details>
+{% elif not available and not quotes %}
+<div class="card small">No {{ trades.get(t.trade, t.trade)|lower }} on your list yet. <a href="/vendors">Add one</a>.</div>
+{% endif %}
+{% endif %}
+
+{% if actions %}
+<h2>Waiting for your OK</h2>
+<div class="card" style="padding:4px 0">
+  {% for a in actions %}{% with next="/listings/" ~ l.id ~ "/t/" ~ t.id, open=loop.first, listing=None %}{% include "_action.html" %}{% endwith %}{% endfor %}
+</div>
+{% endif %}
+
+<div class="grid2">
+  <div>
+    <h2>Change the date</h2>
+    <form class="card" method="post" action="/listings/{{ l.id }}/t/{{ t.id }}/move">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label for="start" style="margin-top:0">Start on</label>
+      <input id="start" type="date" name="start" value="{{ v.start.isoformat() }}">
+      <p class="small muted">Anything booked after this moves with it. The coordinator drafts the notices to affected vendors{% if l.seller_name %} and to {{ l.seller_name }} if go-live changes{% endif %}.</p>
+      <button class="btn ghost">Move</button>
+    </form>
+  </div>
+  <div>
+    <h2>Connected work</h2>
+    <div class="card small">
+      <div class="muted" style="margin-bottom:4px">Waits on</div>
+      {% for d in deps %}<div><a href="/listings/{{ l.id }}/t/{{ d.task.id }}">{{ d.task.title }}</a> <span class="muted">· ends {{ d.end.strftime('%b %-d') }}</span></div>{% else %}<div class="muted">Nothing; it can start any time.</div>{% endfor %}
+      <div class="muted" style="margin:10px 0 4px">Holds up</div>
+      {% for b in blocks %}<div><a href="/listings/{{ l.id }}/t/{{ b.task.id }}">{{ b.task.title }}</a> <span class="muted">· starts {{ b.start.strftime('%b %-d') }}</span></div>{% else %}<div class="muted">Nothing.</div>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

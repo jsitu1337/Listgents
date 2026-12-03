@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
 {% block title %}Inbox · Real{% endblock %}
 {% block body %}
 {% set done = request.query_params.get('done') %}

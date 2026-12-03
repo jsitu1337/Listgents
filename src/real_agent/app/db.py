@@ -8,11 +8,12 @@ APIs, add row-level security policies on `realtor_id` as well.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -223,6 +224,109 @@ class Job(Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now, onupdate=now)
+
+
+# --- listing coordination ------------------------------------------------------
+# A listing's prep work as tasks with dependencies, the vendors who do it, their
+# quotes, and every outgoing message the coordinator drafts. Nothing in `actions`
+# leaves until the realtor approves it.
+
+LISTING_STAGES = ["pitch", "signed", "prep", "live", "in_escrow", "closed"]
+TASK_STATUSES = ["todo", "requested", "quoted", "booked", "done", "blocked"]
+
+
+class CoordListing(Base):
+    __tablename__ = "coord_listings"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    address: Mapped[str] = mapped_column(String(300))
+    city: Mapped[str | None] = mapped_column(String(120))
+    seller_name: Mapped[str | None] = mapped_column(String(200))
+    seller_email: Mapped[str | None] = mapped_column(String(320))
+    seller_phone: Mapped[str | None] = mapped_column(String(32))
+    list_price: Mapped[int | None] = mapped_column(Integer)
+    beds: Mapped[int | None] = mapped_column(Integer)
+    baths: Mapped[str | None] = mapped_column(String(8))
+    sqft: Mapped[int | None] = mapped_column(Integer)
+    stage: Mapped[str] = mapped_column(String(16), default="signed", index=True)
+    prep_start: Mapped[date | None] = mapped_column(Date)  # first day work can happen
+    target_live: Mapped[date | None] = mapped_column(Date)  # the date promised to the seller
+    access_notes: Mapped[str | None] = mapped_column(Text)  # lockbox, pets, seller schedule
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class Vendor(Base):
+    __tablename__ = "vendors"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    company: Mapped[str | None] = mapped_column(String(200))
+    trade: Mapped[str] = mapped_column(String(32), index=True)
+    email: Mapped[str | None] = mapped_column(String(320))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    prefers: Mapped[str] = mapped_column(String(8), default="email")  # email | sms
+    preferred: Mapped[bool] = mapped_column(Boolean, default=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class CoordTask(Base):
+    __tablename__ = "coord_tasks"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    listing_id: Mapped[str] = mapped_column(ForeignKey("coord_listings.id"), index=True)
+    key: Mapped[str] = mapped_column(String(32))  # template key, unique per listing
+    title: Mapped[str] = mapped_column(String(200))
+    trade: Mapped[str | None] = mapped_column(String(32))  # None = done by the team, no vendor
+    phase: Mapped[str] = mapped_column(String(16), default="prep")  # prep | media | launch
+    duration_days: Mapped[int] = mapped_column(Integer, default=1)
+    depends_on: Mapped[list] = mapped_column(JSON, default=list)  # task keys
+    start: Mapped[date | None] = mapped_column(Date)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)  # start set by a booking, not computed
+    status: Mapped[str] = mapped_column(String(16), default="todo")
+    vendor_id: Mapped[str | None] = mapped_column(ForeignKey("vendors.id"))
+    cost: Mapped[int | None] = mapped_column(Integer)
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+    __table_args__ = (UniqueConstraint("listing_id", "key"),)
+
+
+class Quote(Base):
+    __tablename__ = "quotes"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("coord_tasks.id"), index=True)
+    vendor_id: Mapped[str] = mapped_column(ForeignKey("vendors.id"))
+    status: Mapped[str] = mapped_column(String(16), default="requested")  # requested|received|accepted|declined
+    amount: Mapped[int | None] = mapped_column(Integer)
+    earliest: Mapped[date | None] = mapped_column(Date)
+    duration_days: Mapped[int | None] = mapped_column(Integer)
+    includes: Mapped[str | None] = mapped_column(Text)
+    reply_text: Mapped[str | None] = mapped_column(Text)
+    requested_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class Action(Base):
+    """An outgoing message (or decision) the coordinator prepared. Pending until the realtor acts."""
+
+    __tablename__ = "actions"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    listing_id: Mapped[str] = mapped_column(ForeignKey("coord_listings.id"), index=True)
+    task_id: Mapped[str | None] = mapped_column(ForeignKey("coord_tasks.id"))
+    vendor_id: Mapped[str | None] = mapped_column(ForeignKey("vendors.id"))
+    quote_id: Mapped[str | None] = mapped_column(ForeignKey("quotes.id"))
+    kind: Mapped[str] = mapped_column(String(32))  # quote_request | booking | decline | reschedule | seller_update
+    why: Mapped[str | None] = mapped_column(Text)  # one line shown above the draft
+    channel: Mapped[str] = mapped_column(String(8), default="email")
+    to: Mapped[str | None] = mapped_column(String(320))
+    to_name: Mapped[str | None] = mapped_column(String(200))
+    subject: Mapped[str | None] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending|sent|dismissed|failed
+    message_id: Mapped[str | None] = mapped_column(ForeignKey("messages_out.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class Database:

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from real_agent.app.crm import import_book
 from real_agent.app.db import Channel, CrmConnection, Realtor
+from real_agent.app.seed_listings import seed_listings
 from real_agent.connectors.sample import DEFAULT_SAMPLE_PATH, JsonCRMConnector
 
 DEMO_EMAIL = "alex@example.com"
@@ -56,6 +57,7 @@ def seed_demo(db: Session, crm_path: str | Path = DEFAULT_SAMPLE_PATH) -> Realto
     ])
     book = JsonCRMConnector(crm_path)
     import_book(db, alex.id, book._contacts, book._activities, book._listings, book._deals)
+    seed_listings(db, alex)
 
     sam = Realtor(
         name="Sam Lee", email="sam@example.com", phone="+15105550150",

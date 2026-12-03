@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
 {% block title %}Error · Real{% endblock %}
 {% block body %}
 <h1>{{ "Not found" if code == 404 else "Something went wrong" }}</h1>
