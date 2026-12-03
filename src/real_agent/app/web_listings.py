@@ -21,6 +21,7 @@ from real_agent.app.db import (
 )
 from real_agent.app.ingest import ingest_postmark, ingest_twilio
 from real_agent.app.seed import e164
+from real_agent.dates import fmt
 
 STAGE_LABELS = {"pitch": "Pitch", "signed": "Signed", "prep": "In prep", "live": "Live",
                 "in_escrow": "In escrow", "closed": "Closed"}
@@ -51,7 +52,7 @@ def _timeline(s: co.Schedule, today: date) -> dict:
     ticks, d = [], first
     while d <= last:
         if d.weekday() == 0:
-            ticks.append({"left": pct(d), "label": f"{d:%b %-d}"})
+            ticks.append({"left": pct(d), "label": f"{fmt(d, '%b %-d')}"})
         d += timedelta(days=1)
     rows = [{"v": v, "left": pct(v.start), "width": max(round(100 * v.days / span, 3), 1.2)} for v in s.tasks]
     return {"rows": rows, "ticks": ticks, "today": pct(today),

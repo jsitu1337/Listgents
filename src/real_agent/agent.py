@@ -9,6 +9,7 @@ from typing import Any
 from real_agent.config import Settings
 from real_agent.connectors.base import CRMConnector
 from real_agent.tools import TOOL_DEFINITIONS, ToolExecutor
+from real_agent.dates import fmt
 
 SYSTEM_PROMPT = """\
 You are an assistant working inside a real estate agent's CRM. You help the realtor \
@@ -64,7 +65,7 @@ class RealtorAgent:
         self.client = client
         self.today = today or date.today()
         self.executor = ToolExecutor(connector, today=self.today)
-        self.system = SYSTEM_PROMPT.format(today=self.today.strftime("%A, %B %-d, %Y"))
+        self.system = SYSTEM_PROMPT.format(today=fmt(self.today, "%A, %B %-d, %Y"))
         self.history: list[dict[str, Any]] = []
 
     def reset(self) -> None:

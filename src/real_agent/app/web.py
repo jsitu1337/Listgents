@@ -34,6 +34,7 @@ from real_agent.app.service import ActionError, Services, approve, llm_settings,
 from real_agent.app.migrate import prepare as prepare_db
 from real_agent.app.web_listings import mount as mount_listings
 from real_agent.app.worker import run_once, start_thread
+from real_agent.dates import fmt
 
 log = logging.getLogger("real_agent.web")
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -60,10 +61,11 @@ def _ago(dt: datetime | None) -> str:
         return f"{int(secs // 60)} min ago"
     if secs < 86400:
         return f"{int(secs // 3600)} h ago"
-    return dt.strftime("%b %-d")
+    return fmt(dt, "%b %-d")
 
 
 TEMPLATES.env.filters["nl2br"] = _nl2br
+TEMPLATES.env.filters["fmt"] = fmt
 TEMPLATES.env.filters["ago"] = _ago
 SOURCE_LABELS = {"zillow": "Zillow", "realtor_com": "Realtor.com", "sms": "Text", "email": "Email", "website": "Website"}
 TEMPLATES.env.filters["source"] = lambda s: SOURCE_LABELS.get(s, (s or "").replace("_", " "))
@@ -85,8 +87,10 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         tz = ZoneInfo(cfg.timezone)
     except Exception:
         tz = ZoneInfo("UTC")
-    TEMPLATES.env.filters["local"] = lambda dt, fmt="%b %-d, %-I:%M %p": (
-        dt.replace(tzinfo=dt_timezone.utc).astimezone(tz).strftime(fmt) if dt else "")
+    def _local(dt, pattern="%b %-d, %-I:%M %p"):  # rendered with fmt(), safe on Windows
+        return fmt(dt.replace(tzinfo=dt_timezone.utc).astimezone(tz), pattern) if dt else ""
+
+    TEMPLATES.env.filters["local"] = _local
     for w in cfg.warnings:
         log.warning(w)
 
@@ -369,7 +373,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         chans = db.scalars(select(Channel)).all()
         outbox = db.scalars(select(MessageOut).order_by(MessageOut.created_at.desc()).limit(40)).all()
         jobs = dict(db.execute(select(Job.status, func.count()).group_by(Job.status)).all())
-        samples = json.loads(SAMPLES_PATH.read_text()) if SAMPLES_PATH.exists() else {"emails": [], "sms": []}
+        samples = json.loads(SAMPLES_PATH.read_text(encoding="utf-8")) if SAMPLES_PATH.exists() else {"emails": [], "sms": []}
         names = {r.id: r.name for r in realtors}
         return render(request, "dev.html", {"realtors": realtors, "chans": chans, "outbox": outbox, "jobs": jobs,
                                             "samples": samples, "names": names, "msg": msg,
@@ -394,7 +398,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
 
     @app.post("/dev/simulate/samples")
     def dev_sim_samples(db=Depends(get_db), _=Depends(require_dev)):
-        samples = json.loads(SAMPLES_PATH.read_text())
+        samples = json.loads(SAMPLES_PATH.read_text(encoding="utf-8"))
         statuses = []
         for e in samples["emails"]:
             statuses.append(ingest_postmark(db, {

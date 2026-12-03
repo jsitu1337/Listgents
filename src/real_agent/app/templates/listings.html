@@ -23,13 +23,13 @@
 {% set l, s = i.l, i.s %}
 <a class="card lcard item" href="/listings/{{ l.id }}">
   {% if l.stage in ('signed','prep') and s.health == 'late' %}
-  <div class="band late">Go-live {{ s.projected_live.strftime('%b %-d') }} · {{ -s.reserve_days }} day{{ 's' if -s.reserve_days != 1 }} late</div>
+  <div class="band late">Go-live {{ s.projected_live|fmt('%b %-d') }} · {{ -s.reserve_days }} day{{ 's' if -s.reserve_days != 1 }} late</div>
   {% elif l.stage in ('signed','prep') and s.health == 'tight' %}
-  <div class="band warn">Go-live {{ s.projected_live.strftime('%b %-d') }} · {{ s.reserve_days }} reserve day{{ 's' if s.reserve_days != 1 }} left</div>
+  <div class="band warn">Go-live {{ s.projected_live|fmt('%b %-d') }} · {{ s.reserve_days }} reserve day{{ 's' if s.reserve_days != 1 }} left</div>
   {% elif l.stage in ('signed','prep') and s.projected_live %}
-  <div class="band ok">Go-live {{ s.projected_live.strftime('%b %-d') }} · {{ s.reserve_days }} reserve days</div>
+  <div class="band ok">Go-live {{ s.projected_live|fmt('%b %-d') }} · {{ s.reserve_days }} reserve days</div>
   {% else %}
-  <div class="band">{{ stages.get(l.stage, l.stage) }}{% if l.stage == 'live' and s.projected_live %} since {{ s.projected_live.strftime('%b %-d') }}{% endif %}</div>
+  <div class="band">{{ stages.get(l.stage, l.stage) }}{% if l.stage == 'live' and s.projected_live %} since {{ s.projected_live|fmt('%b %-d') }}{% endif %}</div>
   {% endif %}
   <div class="lbody">
     <div class="spread" style="align-items:flex-start">
@@ -41,12 +41,12 @@
     </div>
     <div class="row small" style="margin:12px 0 6px;justify-content:space-between">
       <span class="muted">{{ s.done }} of {{ s.total }} tasks done</span>
-      {% if l.target_live %}<span class="muted">Promised {{ l.target_live.strftime('%b %-d') }}</span>{% endif %}
+      {% if l.target_live %}<span class="muted">Promised {{ l.target_live|fmt('%b %-d') }}</span>{% endif %}
     </div>
     <div class="bar"><i style="width:{{ s.progress }}%"></i></div>
     {% if i.c.rows %}<div class="small muted" style="margin-top:8px">Prep spend: <b style="color:var(--ink)">${{ "{:,}".format(i.c.committed) }}</b> {{ "total" if i.c.complete else "committed" }}{% if i.c.open_low %} · ${{ "{:,}".format(i.c.open_low) }}+ in quotes{% endif %}</div>{% endif %}
     <div class="next small">
-      {% if i.next and l.stage != 'live' %}<span class="muted">Next:</span> {{ i.next.task.title }} <span class="muted">· {{ i.next.start.strftime('%a %b %-d') }}</span>{% else %}<span class="muted">Nothing left to coordinate.</span>{% endif %}
+      {% if i.next and l.stage != 'live' %}<span class="muted">Next:</span> {{ i.next.task.title }} <span class="muted">· {{ i.next.start|fmt('%a %b %-d') }}</span>{% else %}<span class="muted">Nothing left to coordinate.</span>{% endif %}
       {% if i.pending %}<span class="count" title="Messages waiting for you" style="margin-left:auto">{{ i.pending }}</span>{% endif %}
     </div>
   </div>

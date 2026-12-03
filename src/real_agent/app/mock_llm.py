@@ -13,6 +13,7 @@ import json
 import re
 from types import SimpleNamespace as NS
 from typing import Any
+from real_agent.dates import fmt
 
 SPAM_WORDS = ["seo", "rank #1", "rank higher", "free audit", "backlink", "marketing package",
               "lead gen", "boost your", "unsubscribe", "web design"]
@@ -221,9 +222,9 @@ def mock_vendor_reply(payload: dict) -> dict:
     amount = max(amounts) if amounts else None
     q = _questions(msg.get("text") or "")
     confident = intent == "quote" and ref and amount and not is_range and len(set(amounts)) == 1
-    summary = {"quote": f"Quoted ${amount:,}" + (f", earliest {when:%b %-d}" if when else "") + "." if amount else "Quoted.",
+    summary = {"quote": f"Quoted ${amount:,}" + (f", earliest {fmt(when, '%b %-d')}" if when else "") + "." if amount else "Quoted.",
                "decline": "Can't take the job.", "confirm": "Confirmed the booking.",
-               "reschedule": "Asked to move the date" + (f" to {when:%b %-d}" if when else "") + ".",
+               "reschedule": "Asked to move the date" + (f" to {fmt(when, '%b %-d')}" if when else "") + ".",
                "question": f"Asked: {q[0] if q else 'a question'}", "other": "Sent a message."}[intent]
     return {"quote_ref": ref, "intent": intent, "amount": amount if intent == "quote" else None,
             "amount_is_range": is_range, "earliest_date": when.isoformat() if when else None,

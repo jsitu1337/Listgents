@@ -33,7 +33,7 @@ def seed_demo(db: Session, crm_path: str | Path = DEFAULT_SAMPLE_PATH) -> Realto
     existing = db.scalar(select(Realtor).where(Realtor.email == DEMO_EMAIL))
     if existing:
         return existing
-    profile = json.loads((Path(crm_path).parent / "realtor_profile.json").read_text())
+    profile = json.loads((Path(crm_path).parent / "realtor_profile.json").read_text(encoding="utf-8"))
     alex = Realtor(
         name=profile["name"],
         email=DEMO_EMAIL,

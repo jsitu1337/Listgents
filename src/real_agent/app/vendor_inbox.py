@@ -34,6 +34,7 @@ from real_agent.app.db import (
     log_event, now,
 )
 from real_agent.app.seed import e164
+from real_agent.dates import fmt
 
 TAG_SEP = "--q"
 TAG_LEN = 10
@@ -225,7 +226,7 @@ def _quote_problems(reading: dict, quote: Quote, today: date) -> list[str]:
         probs.append("gave a price range")
     d = _parse_date(reading.get("earliest_date"))
     if d and d < today:
-        probs.append(f"date {d:%b %-d} is in the past")
+        probs.append(f"date {fmt(d, '%b %-d')} is in the past")
     if reading.get("confidence") != "high":
         probs.append("the wording was unclear")
     if quote.status == "accepted":
@@ -252,7 +253,7 @@ def apply_reading(db: Session, svc, realtor: Realtor, vm: VendorMessage, c: Cand
         earliest = _parse_date(reading.get("earliest_date"))
         result = co.receive_quote(db, svc, realtor, c.quote, reading["amount"], earliest,
                                   reading.get("duration_days"), reading.get("includes"), vm.body[:2000], today=today)
-        msg = f"Quote recorded for {where}: ${reading['amount']:,}" + (f", earliest {earliest:%a %b %-d}" if earliest else "") + "."
+        msg = f"Quote recorded for {where}: ${reading['amount']:,}" + (f", earliest {fmt(earliest, '%a %b %-d')}" if earliest else "") + "."
         if result.booked:
             msg += " " + result.reason
         return _done(vm, "applied", msg)
@@ -279,12 +280,12 @@ def apply_reading(db: Session, svc, realtor: Realtor, vm: VendorMessage, c: Cand
         if c.quote.status == "accepted":
             log_event(db, "vendor_confirmed", "worker", realtor.id, None, listing_id=c.listing.id, task=c.task.key,
                       vendor_id=vendor.id)
-            return _done(vm, "applied", f"{vname} confirmed {where} for {c.task.start:%a %b %-d}.")
+            return _done(vm, "applied", f"{vname} confirmed {where} for {fmt(c.task.start, '%a %b %-d')}.")
         return _done(vm, "read", f"{vname}: {reading.get('summary') or 'noted'}")
 
     if intent == "reschedule":
         d = _parse_date(reading.get("earliest_date"))
-        ask = f" to {d:%a %b %-d}" if d else ""
+        ask = f" to {fmt(d, '%a %b %-d')}" if d else ""
         return _done(vm, "review", f"{vname} wants to move {where}{ask}.")
 
     if intent == "question":
@@ -379,7 +380,7 @@ def resolve_move(db: Session, realtor: Realtor, vm: VendorMessage, new_start: da
     for a in acts:
         if a.kind == "reschedule" and a.vendor_id == vm.vendor_id and a.task_id == task.id:
             a.status, a.decided_at = "dismissed", now()
-    _done(vm, "applied", f"Moved {task.title.lower()} to {new_start:%a %b %-d} as the vendor asked.")
+    _done(vm, "applied", f"Moved {task.title.lower()} to {fmt(new_start, '%a %b %-d')} as the vendor asked.")
     return acts
 
 

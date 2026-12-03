@@ -17,7 +17,7 @@ DEFAULT_PROFILE_PATH = Path(__file__).resolve().parents[3] / "data" / "realtor_p
 
 
 def load_realtor_profile(path: str | Path = DEFAULT_PROFILE_PATH) -> dict[str, Any]:
-    profile = json.loads(Path(path).read_text())
+    profile = json.loads(Path(path).read_text(encoding="utf-8"))
     profile.pop("_comment", None)
     return profile
 

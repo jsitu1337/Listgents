@@ -9,7 +9,7 @@
     <p class="eyebrow">{{ trades.get(t.trade, "Your team") if t.trade else "Your team" }}</p>
     <h1 style="margin-bottom:4px">{{ t.title }}</h1>
     <div class="muted">
-      {{ v.start.strftime('%a %b %-d') }}{% if v.days > 1 %} – {{ v.end.strftime('%a %b %-d') }}{% endif %} · {{ v.days }} day{{ 's' if v.days > 1 }}
+      {{ v.start|fmt('%a %b %-d') }}{% if v.days > 1 %} – {{ v.end|fmt('%a %b %-d') }}{% endif %} · {{ v.days }} day{{ 's' if v.days > 1 }}
       · <span class="pill">{{ t.status }}</span>
       {% if t.vendor_id %}· {{ vendors[t.vendor_id].company or vendors[t.vendor_id].name }}{% if t.cost %}, ${{ "{:,}".format(t.cost) }}{% endif %}{% endif %}
     </div>
@@ -54,11 +54,11 @@
     <div class="small muted">{{ vd.name }}</div>
     <div class="price">${{ "{:,}".format(q.amount) if q.amount else "—" }}</div>
     <dl class="kv small">
-      <dt>Earliest start</dt><dd>{{ q.earliest.strftime('%a %b %-d') if q.earliest else "—" }}</dd>
+      <dt>Earliest start</dt><dd>{{ q.earliest|fmt('%a %b %-d') if q.earliest else "—" }}</dd>
       <dt>Takes</dt><dd>{{ q.duration_days or t.duration_days }} day{{ 's' if (q.duration_days or t.duration_days) > 1 }}</dd>
       <dt>Includes</dt><dd>{{ q.includes or "—" }}</dd>
       {% set gl = live_if.get(q.id) %}
-      <dt>Go-live</dt><dd>{% if gl and l.target_live %}{% set d = (l.target_live - gl).days %}<b style="color:{{ 'var(--late)' if d < 0 else ('var(--warn)' if d <= 2 else 'var(--accent)') }}">{{ gl.strftime('%a %b %-d') }} · {% if d < 0 %}{{ -d }} day{{ 's' if -d != 1 }} past promise{% else %}{{ d }} reserve day{{ 's' if d != 1 }}{% endif %}</b>{% elif gl %}{{ gl.strftime('%a %b %-d') }}{% else %}—{% endif %}</dd>
+      <dt>Go-live</dt><dd>{% if gl and l.target_live %}{% set d = (l.target_live - gl).days %}<b style="color:{{ 'var(--late)' if d < 0 else ('var(--warn)' if d <= 2 else 'var(--accent)') }}">{{ gl|fmt('%a %b %-d') }} · {% if d < 0 %}{{ -d }} day{{ 's' if -d != 1 }} past promise{% else %}{{ d }} reserve day{{ 's' if d != 1 }}{% endif %}</b>{% elif gl %}{{ gl|fmt('%a %b %-d') }}{% else %}—{% endif %}</dd>
     </dl>
     {% if q.reply_text %}<div class="msg small" style="margin-top:10px">“{{ q.reply_text }}”</div>{% endif %}
     <form method="post" action="/quotes/{{ q.id }}/accept" style="margin-top:12px">
@@ -147,9 +147,9 @@
     <h2>Connected work</h2>
     <div class="card small">
       <div class="muted" style="margin-bottom:4px">Waits on</div>
-      {% for d in deps %}<div><a href="/listings/{{ l.id }}/t/{{ d.task.id }}">{{ d.task.title }}</a> <span class="muted">· ends {{ d.end.strftime('%b %-d') }}</span></div>{% else %}<div class="muted">Nothing; it can start any time.</div>{% endfor %}
+      {% for d in deps %}<div><a href="/listings/{{ l.id }}/t/{{ d.task.id }}">{{ d.task.title }}</a> <span class="muted">· ends {{ d.end|fmt('%b %-d') }}</span></div>{% else %}<div class="muted">Nothing; it can start any time.</div>{% endfor %}
       <div class="muted" style="margin:10px 0 4px">Holds up</div>
-      {% for b in blocks %}<div><a href="/listings/{{ l.id }}/t/{{ b.task.id }}">{{ b.task.title }}</a> <span class="muted">· starts {{ b.start.strftime('%b %-d') }}</span></div>{% else %}<div class="muted">Nothing.</div>{% endfor %}
+      {% for b in blocks %}<div><a href="/listings/{{ l.id }}/t/{{ b.task.id }}">{{ b.task.title }}</a> <span class="muted">· starts {{ b.start|fmt('%b %-d') }}</span></div>{% else %}<div class="muted">Nothing.</div>{% endfor %}
     </div>
   </div>
 </div>

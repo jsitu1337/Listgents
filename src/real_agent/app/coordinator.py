@@ -26,6 +26,7 @@ from real_agent.app.db import (
     Action, CoordListing, CoordSettings, CoordTask, Quote, Realtor, Vendor, log_event, now,
 )
 from real_agent.app.senders import Outgoing
+from real_agent.dates import fmt
 
 TRADES = {
     "inspector": "Home inspector",
@@ -244,7 +245,7 @@ def compute(db: Session, listing: CoordListing, today: date | None = None) -> Sc
         if t.pinned and t.start:
             start = t.start
             if start < ready and t.status != "done":
-                conflict = f"Booked for {start:%b %-d}, but the work before it runs until {ready - timedelta(days=1):%b %-d}."
+                conflict = f"Booked for {fmt(start, '%b %-d')}, but the work before it runs until {fmt(ready - timedelta(days=1), '%b %-d')}."
         else:
             start = ready
             if t.status != "done":
@@ -308,8 +309,8 @@ def _window(s: Schedule, task: CoordTask) -> str:
     if not v:
         return "in the next two weeks"
     if v.days == 1:
-        return f"on {v.start:%a %b %-d}"
-    return f"between {v.start:%a %b %-d} and {v.end + timedelta(days=3):%a %b %-d}"
+        return f"on {fmt(v.start, '%a %b %-d')}"
+    return f"between {fmt(v.start, '%a %b %-d')} and {fmt(v.end + timedelta(days=3), '%a %b %-d')}"
 
 
 def scope_text(task: CoordTask) -> str:
@@ -363,8 +364,8 @@ def _seller_update(db: Session, realtor: Realtor, listing: CoordListing, before:
         return None
     later = before is not None and after > before
     body = (f"Hi {_first(listing.seller_name)},\n\nQuick schedule update on {listing.address}: {reason} "
-            f"That moves our go-live to {after:%A, %B %-d}"
-            f"{' (from ' + format(before, '%B %-d') + ')' if before else ''}. "
+            f"That moves our go-live to {fmt(after, '%A, %B %-d')}"
+            f"{' (from ' + fmt(before, '%B %-d') + ')' if before else ''}. "
             f"{'Everything else stays on track, and I will keep you posted.' if later else 'Good news on timing.'}"
             f"\n\n{_sign(realtor)}")
     return _add_action(db, realtor, listing, "seller_update", body,
@@ -392,11 +393,11 @@ def _cascade(db: Session, realtor: Realtor, listing: CoordListing, before: dict[
                 vendor = db.get(Vendor, t.vendor_id) if t.vendor_id else None
                 if vendor:
                     body = (f"Hi {_first(vendor.name)},\n\nThe work before yours at {listing.address} moved, so we "
-                            f"need to shift {t.title.lower()} from {old:%a %b %-d} to {ready:%a %b %-d}. "
+                            f"need to shift {t.title.lower()} from {fmt(old, '%a %b %-d')} to {fmt(ready, '%a %b %-d')}. "
                             f"Does that still work for you?\n\n{_sign(realtor)}")
                     actions.append(_add_action(
                         db, realtor, listing, "reschedule", body, task=t, vendor=vendor,
-                        subject=f"New date for {listing.address}: {ready:%b %-d}?",
+                        subject=f"New date for {listing.address}: {fmt(ready, '%b %-d')}?",
                         why=f"{t.title} has to move {(ready - old).days} days because {reason.rstrip('.').lower()}."))
         db.flush()
         if not moved:
@@ -428,11 +429,11 @@ def accept_quote(db: Session, realtor: Realtor, quote: Quote, today: date | None
     actions = [_add_action(
         db, realtor, listing, "booking",
         f"Hi {_first(vendor.name)},\n\nThanks for the quote. Let's book it: {task.title.lower()} at "
-        f"{listing.address} starting {task.start:%A, %B %-d}"
+        f"{listing.address} starting {fmt(task.start, '%A, %B %-d')}"
         f"{', for $' + format(quote.amount, ',') if quote.amount else ''}.\n\n{access}"
         f"I'll check in the day before.\n\n{_sign(realtor)}",
         task=task, vendor=vendor, quote=quote, subject=f"Booked: {task.title} at {listing.address}",
-        why=f"Confirm {vendor.company or vendor.name} for {task.start:%b %-d}.")]
+        why=f"Confirm {vendor.company or vendor.name} for {fmt(task.start, '%b %-d')}.")]
     for other in list(db.scalars(select(Quote).where(Quote.task_id == task.id, Quote.id != quote.id))):
         if other.status in ("requested", "received"):
             other.status = "declined"
@@ -453,7 +454,7 @@ def accept_quote(db: Session, realtor: Realtor, quote: Quote, today: date | None
     db.flush()
     actions += _cascade(db, realtor, listing, before, today,
                         f"{vendor.company or vendor.name}'s first opening for {task.title.lower()} is "
-                        f"{task.start:%b %-d}.", skip=task.key)
+                        f"{fmt(task.start, '%b %-d')}.", skip=task.key)
     log_event(db, "quote_accepted", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
               task=task.key, quote_id=quote.id, amount=quote.amount)
     return actions
@@ -472,11 +473,11 @@ def move_task(db: Session, realtor: Realtor, task: CoordTask, new_start: date,
         actions.append(_add_action(
             db, realtor, listing, "reschedule",
             f"Hi {_first(vendor.name)},\n\nCould we move {task.title.lower()} at {listing.address} "
-            f"from {old:%a %b %-d} to {new_start:%a %b %-d}? Let me know if that works.\n\n{_sign(realtor)}",
-            task=task, vendor=vendor, subject=f"New date for {listing.address}: {new_start:%b %-d}?",
-            why=f"You moved {task.title.lower()} to {new_start:%b %-d}."))
+            f"from {fmt(old, '%a %b %-d')} to {fmt(new_start, '%a %b %-d')}? Let me know if that works.\n\n{_sign(realtor)}",
+            task=task, vendor=vendor, subject=f"New date for {listing.address}: {fmt(new_start, '%b %-d')}?",
+            why=f"You moved {task.title.lower()} to {fmt(new_start, '%b %-d')}."))
     actions += _cascade(db, realtor, listing, before, today,
-                        f"{task.title} moved to {new_start:%b %-d}.", skip=task.key)
+                        f"{task.title} moved to {fmt(new_start, '%b %-d')}.", skip=task.key)
     log_event(db, "task_moved", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
               task=task.key, to=new_start.isoformat())
     return actions
@@ -609,8 +610,8 @@ def auto_review(db: Session, svc, realtor: Realtor, quote: Quote, today: date | 
     if settings.on_time_only and listing.target_live:
         projected = preview_live(db, quote, today)
         if projected and projected > listing.target_live:
-            return skip(f"Booking it would push go-live to {projected:%b %-d}, past the "
-                        f"{listing.target_live:%b %-d} promise.")
+            return skip(f"Booking it would push go-live to {fmt(projected, '%b %-d')}, past the "
+                        f"{fmt(listing.target_live, '%b %-d')} promise.")
     actions = accept_quote(db, realtor, quote, today)
     for a in actions:
         if a.kind in ("booking", "decline") and a.to:
@@ -644,7 +645,7 @@ def simulate_replies(db: Session, task: CoordTask, today: date | None = None, sv
         earliest = planned + timedelta(days=(h >> 8) % 5)
         args = (amount, earliest, task.duration_days + ((h >> 4) % 2 if task.duration_days > 1 else 0),
                 "Materials and cleanup included." if h % 2 else "Labor only; materials billed at cost.",
-                f"Hi! I can do it for ${amount:,}. Earliest start {earliest:%a %b %-d}.")
+                f"Hi! I can do it for ${amount:,}. Earliest start {fmt(earliest, '%a %b %-d')}.")
         if svc is not None and realtor is not None:
             results.append(receive_quote(db, svc, realtor, q, *args, today=today))
         else:

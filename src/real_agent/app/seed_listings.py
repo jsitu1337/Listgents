@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from real_agent.app import coordinator as co
 from real_agent.app.db import Action, CoordListing, CoordSettings, CoordTask, Quote, Realtor, Vendor, now
+from real_agent.dates import fmt
 
 VENDORS = [
     ("Marco Diaz", "Diaz Home Repair", "handyman", True, "email"),
@@ -71,7 +72,7 @@ def _quote(db: Session, realtor: Realtor, t: CoordTask, v: Vendor, status: str, 
     q = Quote(realtor_id=realtor.id, task_id=t.id, vendor_id=v.id, status=status, amount=amount,
               earliest=earliest, duration_days=dur, includes=includes,
               received_at=now() if status == "received" else None,
-              reply_text=(f"Can do it for ${amount:,}, earliest {earliest:%a %b %-d}." if amount else None))
+              reply_text=(f"Can do it for ${amount:,}, earliest {fmt(earliest, '%a %b %-d')}." if amount else None))
     db.add(q)
     return q
 
@@ -132,8 +133,8 @@ def seed_listings(db: Session, realtor: Realtor, today: date | None = None) -> N
                   subject="88 Harbor Rd: updated go-live date",
                   why="Go-live moved later: let Gloria Watts know.",
                   body=("Hi Gloria,\n\nQuick schedule update on 88 Harbor Rd: Ortega Painting's first opening is "
-                        f"{d(5):%b %-d}. That moves our go-live to {co.compute(db, har, today).projected_live:%A, %B %-d}"
-                        f" (from {d(6):%B %-d}). Everything else stays on track, and I will keep you posted.\n\n"
+                        f"{fmt(d(5), '%b %-d')}. That moves our go-live to {fmt(co.compute(db, har, today).projected_live, '%A, %B %-d')}"
+                        f" (from {fmt(d(6), '%B %-d')}). Everything else stays on track, and I will keep you posted.\n\n"
                         f"{co._sign(realtor)}")))
 
     # 915 Lincoln Ave: just signed

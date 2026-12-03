@@ -36,11 +36,11 @@ class ApprovalQueue:
         self.path = Path(path)
         self.items: dict[str, dict[str, Any]] = {}
         if self.path.exists():
-            self.items = json.loads(self.path.read_text())
+            self.items = json.loads(self.path.read_text(encoding="utf-8"))
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.items, indent=2, default=str))
+        self.path.write_text(json.dumps(self.items, indent=2, default=str), encoding="utf-8")
 
     def record(self, item_id: str, item: dict[str, Any]) -> None:
         item.setdefault("history", []).append({"at": datetime.now().isoformat(), "status": item["status"]})

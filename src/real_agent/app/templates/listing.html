@@ -22,8 +22,8 @@
 
 {% set h = s.health if l.stage in ('signed','prep') else 'done' %}
 <div class="status {{ h }}">
-  <div><span>Promised go-live</span><b>{{ l.target_live.strftime('%a %b %-d') if l.target_live else "Not set" }}</b></div>
-  <div><span>Projected go-live</span><b>{{ s.projected_live.strftime('%a %b %-d') if s.projected_live else "—" }}</b></div>
+  <div><span>Promised go-live</span><b>{{ l.target_live|fmt('%a %b %-d') if l.target_live else "Not set" }}</b></div>
+  <div><span>Projected go-live</span><b>{{ s.projected_live|fmt('%a %b %-d') if s.projected_live else "—" }}</b></div>
   <div class="reserve"><span>Reserve</span><b>{% if s.reserve_days is none %}—{% elif s.reserve_days < 0 %}{{ -s.reserve_days }} days late{% else %}{{ s.reserve_days }} day{{ 's' if s.reserve_days != 1 }}{% endif %}</b></div>
   <div><span>Tasks done</span><b>{{ s.done }} / {{ s.total }}</b></div>
   <div><span>Committed spend</span><b>${{ "{:,}".format(cs.committed) }}</b></div>
@@ -85,7 +85,7 @@
     </div>
     <div class="g-track">
       {% for tk in tl.ticks %}<i class="gl" style="left:{{ tk.left }}%"></i>{% endfor %}
-      <span class="g-bar {{ t.status }} {{ 'team' if not t.trade }} {{ 'conflict' if r.v.conflict }}" style="left:{{ r.left }}%;width:{{ r.width }}%" title="{{ r.v.start.strftime('%b %-d') }}{% if r.v.days > 1 %}–{{ r.v.end.strftime('%b %-d') }}{% endif %}{% if r.v.conflict %} · {{ r.v.conflict }}{% endif %}"></span>
+      <span class="g-bar {{ t.status }} {{ 'team' if not t.trade }} {{ 'conflict' if r.v.conflict }}" style="left:{{ r.left }}%;width:{{ r.width }}%" title="{{ r.v.start|fmt('%b %-d') }}{% if r.v.days > 1 %}–{{ r.v.end|fmt('%b %-d') }}{% endif %}{% if r.v.conflict %} · {{ r.v.conflict }}{% endif %}"></span>
     </div>
   </a>
   {% endfor %}
@@ -120,7 +120,7 @@
       <dl class="kv">
         <dt>Seller</dt><dd>{{ l.seller_name or "—" }}</dd>
         <dt>Contact</dt><dd>{{ l.seller_email or "" }}{% if l.seller_email and l.seller_phone %} · {% endif %}{{ l.seller_phone or "" }}</dd>
-        <dt>Prep starts</dt><dd>{{ l.prep_start.strftime('%b %-d, %Y') if l.prep_start else "—" }}</dd>
+        <dt>Prep starts</dt><dd>{{ l.prep_start|fmt('%b %-d, %Y') if l.prep_start else "—" }}</dd>
         <dt>Access</dt><dd>{{ l.access_notes or "—" }}</dd>
       </dl>
     </div>

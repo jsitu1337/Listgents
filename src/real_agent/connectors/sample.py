@@ -36,7 +36,7 @@ class JsonCRMConnector(CRMConnector):
 
     def __init__(self, path: str | Path = DEFAULT_SAMPLE_PATH):
         self.path = Path(path)
-        raw = json.loads(self.path.read_text())
+        raw = json.loads(self.path.read_text(encoding="utf-8"))
         self._contacts = [Contact(**_parse(r)) for r in raw.get("contacts", [])]
         self._activities = [Activity(**_parse(r)) for r in raw.get("activities", [])]
         self._listings = [Listing(**_parse(r)) for r in raw.get("listings", [])]
