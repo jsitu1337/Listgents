@@ -26,7 +26,8 @@ TABLES = [
 
 
 def upgrade() -> None:
-    existing = {i["name"] for i in sa.inspect(op.get_bind()).get_indexes("jobs")}
+    offline = op.get_context().as_sql  # `alembic upgrade --sql`: can't inspect, the table is new anyway
+    existing = set() if offline else {i["name"] for i in sa.inspect(op.get_bind()).get_indexes("jobs")}
     if "ix_jobs_queue" not in existing:  # databases first made by create_all() already have it
         op.create_index("ix_jobs_queue", "jobs", ["status", "run_after"])
     if op.get_bind().dialect.name != "postgresql":
@@ -41,8 +42,8 @@ def upgrade() -> None:
     BEGIN
       FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-          EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA public FROM %I', r);
-          EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM %I', r);
+          EXECUTE 'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ' || quote_ident(r);
+          EXECUTE 'REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM ' || quote_ident(r);
         END IF;
       END LOOP;
     END $$;
