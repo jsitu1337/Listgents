@@ -1,0 +1,29 @@
+{# A vendor reply the agent handed to the realtor. Expects r = {vm, vendor, cands, task, listing}, csrf, next, today #}
+{% set vm, rd = r.vm, (r.vm.reading or {}) %}
+<div class="card reply">
+  <div class="spread" style="align-items:flex-start">
+    <div><b>{{ r.vendor.company or r.vendor.name }}</b> <span class="muted small">· {{ "Text" if vm.channel == "sms" else "Email" }} · {{ vm.received_at|ago }}</span>
+      <div class="small muted">{% if r.task %}{{ r.task.title }} · {{ r.listing.address if r.listing else "" }}{% else %}Not matched to a job yet{% endif %}</div></div>
+    {% if rd.intent %}<span class="pill warn">{{ rd.intent }}</span>{% endif %}
+  </div>
+  <div class="msg" style="margin:10px 0">{{ vm.body }}</div>
+  <p class="small" style="margin:0 0 10px"><b>Why it needs you:</b> {{ vm.outcome }}</p>
+  {% if r.cands %}
+  <form method="post" action="/replies/{{ vm.id }}/quote" class="rgrid">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+    <div><label for="q-{{ vm.id }}">Job</label>
+      <select id="q-{{ vm.id }}" name="quote_id">{% for c in r.cands %}<option value="{{ c.quote.id }}" {{ 'selected' if c.quote.id == vm.quote_id }}>{{ c.task.title }} · {{ c.listing.address }}{{ " (booked)" if c.quote.status == "accepted" }}</option>{% endfor %}</select></div>
+    <div><label for="a-{{ vm.id }}">Price</label><input id="a-{{ vm.id }}" name="amount" inputmode="numeric" value="{{ rd.amount or '' }}" placeholder="$"></div>
+    <div><label for="e-{{ vm.id }}">Earliest start</label><input id="e-{{ vm.id }}" type="date" name="earliest" value="{{ rd.earliest_date or '' }}"></div>
+    <div><label for="d-{{ vm.id }}">Days</label><input id="d-{{ vm.id }}" name="duration_days" inputmode="numeric" value="{{ rd.duration_days or '' }}"></div>
+    <div style="align-self:end"><button class="btn small">Record quote</button></div>
+  </form>
+  {% endif %}
+  <div class="row" style="margin-top:8px">
+    {% if r.task and rd.intent in ('reschedule',) %}
+    <form method="post" action="/replies/{{ vm.id }}/move" class="row"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+      <input type="date" name="start" value="{{ rd.earliest_date or '' }}" style="width:auto" aria-label="New date"><button class="btn small">Move job to this date</button></form>
+    {% endif %}
+    <form method="post" action="/replies/{{ vm.id }}/read"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}"><button class="btn ghost small">Mark read, nothing to record</button></form>
+  </div>
+</div>

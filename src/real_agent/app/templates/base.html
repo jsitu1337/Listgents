@@ -174,6 +174,16 @@ table.costs tfoot th.num{font:600 18px var(--serif)}
 .costmini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .costmini span{display:block;font-size:12.5px;color:var(--soft)}.costmini b{font:600 19px var(--serif)}
 @media(max-width:700px){.cl-grid{grid-template-columns:minmax(0,1fr)}.costmini{grid-template-columns:repeat(2,minmax(0,1fr))}.rule-sub{margin-left:0}}
+/* vendor replies */
+.reply{border-color:var(--warn)}
+.rgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.2fr) 70px auto;gap:8px;align-items:end}
+.rgrid label{margin:0 0 3px}
+.thread{display:flex;flex-direction:column;gap:12px;max-height:620px;overflow:auto}
+.tmsg{max-width:78%}.tmsg.out{align-self:flex-end}.tmsg.in{align-self:flex-start}
+.bubble{white-space:pre-wrap;padding:10px 13px;border-radius:14px;font-size:14px;overflow-wrap:anywhere}
+.tmsg.out .bubble{background:var(--accentbg)}.tmsg.in .bubble{background:var(--sunk)}
+.tmsg.out .tiny{text-align:right}
+@media(max-width:700px){.rgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tmsg{max-width:95%}}
 {% block style %}{% endblock %}
 </style>
 </head>

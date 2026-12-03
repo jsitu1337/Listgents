@@ -333,6 +333,31 @@ class Action(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+class VendorMessage(Base):
+    """A message a vendor sent back: a quote, a pass, a question, a confirmation, a new date."""
+
+    __tablename__ = "vendor_messages"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    vendor_id: Mapped[str] = mapped_column(ForeignKey("vendors.id"), index=True)
+    raw_message_id: Mapped[str | None] = mapped_column(ForeignKey("raw_messages.id"))
+    channel: Mapped[str] = mapped_column(String(8))  # email | sms
+    subject: Mapped[str | None] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)  # the new text only, quoted history stripped
+    ref_hint: Mapped[str | None] = mapped_column(String(32))  # quote id prefix from the tagged reply address
+    quote_id: Mapped[str | None] = mapped_column(ForeignKey("quotes.id"), index=True)
+    task_id: Mapped[str | None] = mapped_column(ForeignKey("coord_tasks.id"), index=True)
+    listing_id: Mapped[str | None] = mapped_column(ForeignKey("coord_listings.id"), index=True)
+    matched_by: Mapped[str | None] = mapped_column(String(16))  # tag | only_open | address | model | realtor
+    reading: Mapped[dict | None] = mapped_column(JSON)  # what the model read: intent, amount, date, ...
+    # received -> processing -> applied | review | read | error
+    status: Mapped[str] = mapped_column(String(16), default="received", index=True)
+    outcome: Mapped[str | None] = mapped_column(Text)  # one line shown to the realtor
+    error: Mapped[str | None] = mapped_column(Text)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class CoordSettings(Base):
     """The realtor's approval rules for the coordinator."""
 

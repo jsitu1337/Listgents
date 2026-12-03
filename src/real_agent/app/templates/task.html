@@ -113,6 +113,25 @@
 </div>
 {% endif %}
 
+{% if to_check %}
+<h2>Vendor replies to check</h2>
+{% for r in to_check %}{% with next="/listings/" ~ l.id ~ "/t/" ~ t.id %}{% include "_reply.html" %}{% endwith %}{% endfor %}
+{% endif %}
+
+{% if thread %}
+<h2>Conversation</h2>
+<div class="card thread">
+  {% for m in thread %}
+  <div class="tmsg {{ m.dir }}">
+    <div class="tiny muted">{% if m.dir == 'out' %}You → {{ m.who }}{% if m.auto %} · sent by your rules{% endif %}{% else %}{{ m.who }} → you{% endif %} · {{ "text" if m.channel == "sms" else "email" }} · {{ m.at|ago }}</div>
+    <div class="bubble">{{ m.body }}</div>
+    {% if m.dir == 'in' and m.outcome %}<div class="tiny" style="margin-top:4px;color:var(--accent)">{{ m.outcome }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% with vendors_for_sim=asked_vendors, next="/listings/" ~ l.id ~ "/t/" ~ t.id %}{% include "_simulate_reply.html" %}{% endwith %}
+
 <div class="grid2">
   <div>
     <h2>Change the date</h2>

@@ -25,7 +25,7 @@ from real_agent.app import secrets as sec
 from real_agent.app.config import AppConfig
 from real_agent.app.crm import connector_for
 from real_agent.app.db import (
-    Action, Channel, CrmConnection, Database, Event, InquiryRow, Job, MessageOut, RawMessage, Realtor, log_event, now,
+    Action, Channel, CrmConnection, Database, VendorMessage, Event, InquiryRow, Job, MessageOut, RawMessage, Realtor, log_event, now,
 )
 from real_agent.app.ingest import ingest_postmark, ingest_twilio
 from real_agent.app.seed import e164, seed_demo
@@ -111,8 +111,10 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         if ctx.get("realtor"):
             with database.session() as s:
                 rid = ctx["realtor"].id
-                base["needs_count"] = s.scalar(select(func.count()).select_from(Action).where(
-                    Action.realtor_id == rid, Action.status == "pending")) or 0
+                base["needs_count"] = (s.scalar(select(func.count()).select_from(Action).where(
+                    Action.realtor_id == rid, Action.status == "pending")) or 0) + (s.scalar(
+                    select(func.count()).select_from(VendorMessage).where(
+                        VendorMessage.realtor_id == rid, VendorMessage.status == "review")) or 0)
                 base["leads_count"] = s.scalar(select(func.count()).select_from(InquiryRow).where(
                     InquiryRow.realtor_id == rid, InquiryRow.status == "pending")) or 0
         return TEMPLATES.TemplateResponse(request, name, {**base, **ctx}, status_code=status_code)
@@ -425,7 +427,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
             return JSONResponse({"ok": False, "detail": exc.detail}, status_code=exc.status_code)
         return render(request, "error.html", {"code": exc.status_code, "detail": exc.detail}, status_code=exc.status_code)
 
-    mount_listings(app, current=current, render=render, check_csrf=check_csrf, svc=svc, cfg=cfg)
+    mount_listings(app, current=current, render=render, check_csrf=check_csrf, svc=svc, cfg=cfg, database=database)
     return app
 
 

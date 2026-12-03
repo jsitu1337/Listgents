@@ -156,6 +156,83 @@ def _response(content, stop_reason, prompt_chars: int):
               usage=NS(input_tokens=prompt_chars // 4, output_tokens=60))
 
 
+# --- vendor replies -----------------------------------------------------------------
+
+_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+_MONTHS = {m: i + 1 for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
+                                            "nov", "dec"])}
+_MONEY = re.compile(r"\$\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d{1,2})?)\s*(k)?\b|\b(\d{2,3}(?:,\d{3})+|\d{3,6})\s*(?:dollars|bucks)\b|\b(\d{1,3}(?:\.\d)?)(k)\b", re.I)
+DECLINE_WORDS = ["can't", "cannot", "can not", "unable", "not available", "booked up", "fully booked", "pass on",
+                 "too busy", "won't be able", "not able", "no longer", "unavailable", "not taking"]
+CONFIRM_WORDS = ["confirmed", "confirm", "see you", "sounds good", "works for me", "we're set", "we are set",
+                 "all set", "will be there", "got it", "perfect"]
+MOVE_WORDS = ["reschedule", "push", "move it", "move to", "instead", "different day", "another day", "rain"]
+
+
+def _mock_date(text: str, today):
+    from datetime import date as _d, timedelta as _td
+    t = text.lower()
+    m = re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b", t)
+    if m:
+        d = _d(today.year, _MONTHS[m.group(1)], int(m.group(2)))
+        return d if d >= today - _td(days=30) else _d(today.year + 1, d.month, d.day)
+    m = re.search(r"\b(\d{1,2})/(\d{1,2})\b", t)
+    if m and 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 31:
+        d = _d(today.year, int(m.group(1)), int(m.group(2)))
+        return d if d >= today - _td(days=30) else _d(today.year + 1, d.month, d.day)
+    for i, w in enumerate(_WEEKDAYS):
+        if re.search(rf"\b{w[:3]}(?:{w[3:]})?\b", t):
+            ahead = (i - today.weekday()) % 7 or 7
+            return today + _td(days=ahead)
+    if "tomorrow" in t:
+        return today + _td(days=1)
+    return None
+
+
+def mock_vendor_reply(payload: dict) -> dict:
+    from datetime import date as _d
+    today = _d.fromisoformat(payload["today"])
+    msg = payload["message"]
+    text = f"{msg.get('subject') or ''}\n{msg.get('text') or ''}"
+    low = text.lower()
+    reqs = payload.get("open_requests") or []
+    ref = reqs[0]["ref"] if len(reqs) == 1 else None
+    amounts = []
+    for m in _MONEY.finditer(text):
+        raw = (m.group(1) or m.group(3) or m.group(4)).replace(",", "")
+        val = float(raw) * (1000 if (m.group(2) or m.group(5)) else 1)
+        amounts.append(int(round(val)))
+    when = _mock_date(text, today)
+    dur = re.search(r"\b(\d{1,2})\s*(?:full\s+|work(?:ing)?\s+)?days?\b", low)
+    booked = bool(reqs) and reqs[0].get("status") == "booked" and len(reqs) == 1
+    if amounts and not _has(low, DECLINE_WORDS):
+        intent = "quote"
+    elif _has(low, DECLINE_WORDS):
+        intent = "decline"
+    elif booked and _has(low, MOVE_WORDS):
+        intent = "reschedule"
+    elif booked and _has(low, CONFIRM_WORDS):
+        intent = "confirm"
+    elif "?" in text:
+        intent = "question"
+    else:
+        intent = "other"
+    is_range = len(set(amounts)) > 1 and bool(re.search(r"\d\s*(?:-|–|to)\s*\$?\d", text))
+    amount = max(amounts) if amounts else None
+    q = _questions(msg.get("text") or "")
+    confident = intent == "quote" and ref and amount and not is_range and len(set(amounts)) == 1
+    summary = {"quote": f"Quoted ${amount:,}" + (f", earliest {when:%b %-d}" if when else "") + "." if amount else "Quoted.",
+               "decline": "Can't take the job.", "confirm": "Confirmed the booking.",
+               "reschedule": "Asked to move the date" + (f" to {when:%b %-d}" if when else "") + ".",
+               "question": f"Asked: {q[0] if q else 'a question'}", "other": "Sent a message."}[intent]
+    return {"quote_ref": ref, "intent": intent, "amount": amount if intent == "quote" else None,
+            "amount_is_range": is_range, "earliest_date": when.isoformat() if when else None,
+            "duration_days": int(dur.group(1)) if dur and intent == "quote" else None,
+            "includes": "Materials included." if "material" in low and "not" not in low else None,
+            "question": q[0] if q and intent == "question" else None, "summary": summary,
+            "confidence": "high" if confident else ("medium" if intent != "other" else "low")}
+
+
 class MockAnthropic:
     """Drop-in for `anthropic.Anthropic()` covering the calls this project makes."""
 
@@ -172,6 +249,9 @@ class MockAnthropic:
         if forced == "record_triage":
             data = mock_triage(json.loads(first))
             return _response([_block(type="tool_use", id="mock_t", name=forced, input=data)], "tool_use", chars)
+        if forced == "record_vendor_reply":
+            data = mock_vendor_reply(json.loads(first))
+            return _response([_block(type="tool_use", id="mock_v", name=forced, input=data)], "tool_use", chars)
         if forced == "draft_reply":
             data = mock_draft(json.loads(first))
             return _response([_block(type="tool_use", id="mock_d", name=forced, input=data)], "tool_use", chars)

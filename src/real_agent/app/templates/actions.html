@@ -5,8 +5,13 @@
 {% if done %}<div class="notice">{{ done }}</div>{% endif %}
 {% if error %}<div class="err">{{ error }}</div>{% endif %}
 <p class="eyebrow">Needs you</p>
-<h1>{% if total %}{{ total }} message{{ 's' if total != 1 }} ready to go{% else %}You're all caught up{% endif %}</h1>
+<h1>{% if total or replies %}{% if total %}{{ total }} message{{ 's' if total != 1 }} ready to go{% else %}{{ replies|length }} repl{{ 'ies' if replies|length != 1 else 'y' }} to check{% endif %}{% else %}You're all caught up{% endif %}</h1>
 <p class="muted" style="margin-top:-6px">The coordinator drafted these. Nothing reaches a vendor or seller until you send it, except what your <a href="/rules">approval rules</a> allow.</p>
+{% if replies %}
+<h2>Vendor replies to check <span class="count" style="vertical-align:3px">{{ replies|length }}</span></h2>
+<p class="small muted" style="margin-top:-4px">The agent read these but wasn't sure enough to record them. Check what it found, then record or dismiss.</p>
+{% for r in replies %}{% with next="/actions" %}{% include "_reply.html" %}{% endwith %}{% endfor %}
+{% endif %}
 {% for listing_id, acts in groups.items() %}{% set l = listings[listing_id] %}
 <h2><a href="/listings/{{ l.id }}" style="text-decoration:none">{{ l.address }}</a> <span class="muted small" style="font-family:system-ui">{{ acts|length }} waiting</span></h2>
 <div class="card" style="padding:4px 0">

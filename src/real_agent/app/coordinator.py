@@ -507,7 +507,15 @@ def approve_action(db: Session, svc, realtor: Realtor, action: Action, body: str
         action.body = body.strip()
     if subject is not None and action.channel == "email":
         action.subject = subject.strip()
-    msg = svc.outbox.send(db, realtor, Outgoing(action.channel, action.to, action.body, subject=action.subject),
+    reply_to = None
+    if action.vendor_id and action.channel == "email":
+        from real_agent.app.vendor_inbox import reply_address
+
+        qid = action.quote_id or db.scalar(select(Quote.id).where(
+            Quote.task_id == action.task_id, Quote.vendor_id == action.vendor_id).order_by(Quote.requested_at.desc()))
+        reply_to = reply_address(db, svc.outbox.cfg, realtor.id, qid)
+    msg = svc.outbox.send(db, realtor, Outgoing(action.channel, action.to, action.body, subject=action.subject,
+                                                reply_to=reply_to),
                           purpose=f"coord_{action.kind}", edited=edited)
     action.message_id = msg.id
     action.status = "failed" if msg.status == "failed" else "sent"

@@ -1,0 +1,15 @@
+{# Dev only. Expects vendors (list), csrf, next #}
+{% if cfg.dev_mode and vendors_for_sim %}
+<details class="card small">
+  <summary><b>Dev: send a vendor reply through the real inbox</b></summary>
+  <form method="post" action="/dev/simulate/vendor-reply" style="margin-top:8px">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+    <label for="sim-v">From</label>
+    <select id="sim-v" name="vendor_id">{% for v in vendors_for_sim %}<option value="{{ v.id }}">{{ v.company or v.name }} ({{ "text" if v.prefers == "sms" else "email" }})</option>{% endfor %}</select>
+    <label for="sim-t">Message</label>
+    <textarea id="sim-t" name="text" rows="3" style="min-height:80px">Hi Alex, I can do it for $2,400. Earliest start is Tuesday, takes 3 days.</textarea>
+    <p class="tiny muted">Try a price, "sorry, booked up through January", "do you want the ceilings too?", or for a booked vendor "confirmed, see you then" or "can we move to Friday instead?".</p>
+    <button class="btn ghost small">Send as vendor</button>
+  </form>
+</details>
+{% endif %}

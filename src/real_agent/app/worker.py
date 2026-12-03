@@ -14,7 +14,8 @@ from datetime import timedelta
 
 from sqlalchemy import select, update
 
-from real_agent.app.db import Database, InquiryRow, Job, log_event, now
+from real_agent.app.db import Database, InquiryRow, Job, VendorMessage, log_event, now
+from real_agent.app.vendor_inbox import process_vendor_reply
 from real_agent.app.service import Services, process_inquiry
 
 log = logging.getLogger("real_agent.worker")
@@ -43,6 +44,8 @@ def run_job(db, svc: Services, job: Job) -> None:
     try:
         if job.kind == "process_inquiry":
             process_inquiry(db, svc, job.ref_id)
+        elif job.kind == "process_vendor_reply":
+            process_vendor_reply(db, svc, job.ref_id)
         else:
             raise ValueError(f"Unknown job kind {job.kind}")
         job = db.get(Job, job.id)
@@ -60,6 +63,12 @@ def run_job(db, svc: Services, job: Job) -> None:
                 row.status = "error"
                 row.error = job.last_error
                 log_event(db, "processing_failed", "worker", row.realtor_id, row.id, error=job.last_error)
+            vm = db.get(VendorMessage, job.ref_id) if job.kind == "process_vendor_reply" else None
+            if vm:  # never lose a vendor's message: hand it to the realtor
+                vm.status, vm.error = "review", job.last_error
+                vm.outcome = "Couldn't read this one automatically. Please take a look."
+                log_event(db, "processing_failed", "worker", vm.realtor_id, None, vendor_message_id=vm.id,
+                          error=job.last_error)
         else:
             job.status = "queued"
             job.run_after = now() + timedelta(seconds=10 * 3 ** (job.attempts - 1))

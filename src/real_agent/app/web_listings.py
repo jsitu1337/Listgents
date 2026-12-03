@@ -12,16 +12,21 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, select
 
+import secrets as pysecrets
+
 from real_agent.app import coordinator as co
+from real_agent.app import vendor_inbox as vi
 from real_agent.app.db import (
-    LISTING_STAGES, Action, CoordListing, CoordTask, Event, Quote, Vendor, log_event,
+    LISTING_STAGES, Action, Channel, CoordListing, CoordTask, Event, Quote, Vendor, VendorMessage, log_event,
 )
+from real_agent.app.ingest import ingest_postmark, ingest_twilio
 from real_agent.app.seed import e164
 
 STAGE_LABELS = {"pitch": "Pitch", "signed": "Signed", "prep": "In prep", "live": "Live",
                 "in_escrow": "In escrow", "closed": "Closed"}
 ACTION_LABELS = {"quote_request": "Quote request", "booking": "Booking", "decline": "Decline",
-                 "reschedule": "Reschedule", "seller_update": "Seller update", "cost_summary": "Cost summary"}
+                 "reschedule": "Reschedule", "seller_update": "Seller update", "cost_summary": "Cost summary",
+                 "vendor_reply": "Answer vendor"}
 COST_STATES = {"not_asked": "Not asked yet", "asking": "Waiting on quotes", "quoted": "Quotes in",
                "booked": "Booked", "done": "Done"}
 
@@ -53,7 +58,8 @@ def _timeline(s: co.Schedule, today: date) -> dict:
             "target": pct(s.listing.target_live) if s.listing.target_live else None}
 
 
-def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, today_fn=date.today) -> None:
+def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None, today_fn=None) -> None:
+    today_fn = today_fn or (lambda: vi.local_today(cfg))
 
     def own(db, model, id_, realtor):
         row = db.get(model, id_)
@@ -272,8 +278,15 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, today_fn=date.
             ["auto_booked", "auto_book_skipped"])).order_by(Event.at.desc()).limit(50)).all()
         auto_note = next((e for e in auto_note if (e.detail or {}).get("task") == task.key
                           and (e.detail or {}).get("listing_id") == listing.id), None)
+        thread = vi.thread_for_task(db, task)
+        to_check = [{"vm": vm, "vendor": vendors.get(vm.vendor_id), "cands": vi.candidates(db, vm), "task": task,
+                     "listing": listing}
+                    for vm in db.scalars(select(VendorMessage).where(VendorMessage.task_id == task.id,
+                                                                     VendorMessage.status == "review"))]
+        asked_vendors = [vendors[q.vendor_id] for q in quotes if q.status in ("requested", "received", "accepted")]
         db.commit()
         return render(request, "task.html", {
+            "thread": thread, "to_check": to_check, "asked_vendors": asked_vendors,
             "realtor": realtor, "csrf": csrf, "l": listing, "t": task, "s": s, "v": planned, "quotes": quotes,
             "vendors": vendors, "available": available, "actions": actions, "deps": deps, "blocks": blocks,
             "live_if": live_if, "error": error, "done": done, "trades": co.TRADES, "labels": ACTION_LABELS,
@@ -404,8 +417,17 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, today_fn=date.
         recent = db.scalars(select(Action).where(Action.realtor_id == realtor.id, Action.status != "pending")
                             .order_by(Action.decided_at.desc()).limit(10)).all()
         settings = co.settings_for(db, realtor.id)
+        replies = db.scalars(select(VendorMessage).where(VendorMessage.realtor_id == realtor.id,
+                                                         VendorMessage.status == "review")
+                             .order_by(VendorMessage.received_at)).all()
+        reply_ctx = []
+        for vm in replies:
+            reply_ctx.append({"vm": vm, "vendor": db.get(Vendor, vm.vendor_id),
+                              "cands": vi.candidates(db, vm),
+                              "task": db.get(CoordTask, vm.task_id) if vm.task_id else None,
+                              "listing": listings.get(vm.listing_id)})
         db.commit()
-        return render(request, "actions.html", {"realtor": realtor, "csrf": csrf, "groups": groups, "total": len(rows),
+        return render(request, "actions.html", {"replies": reply_ctx, "today": today_fn(),"realtor": realtor, "csrf": csrf, "groups": groups, "total": len(rows),
                                                 "listings": listings, "labels": ACTION_LABELS, "recent": recent,
                                                 "done": done, "error": error, "rule": co.describe_rule(settings)})
 
@@ -476,3 +498,86 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, today_fn=date.
         v.preferred = not v.preferred
         db.commit()
         return RedirectResponse("/vendors", status_code=303)
+
+    # --- vendor replies the agent couldn't settle ------------------------------------------
+    def own_reply(db, realtor, reply_id) -> VendorMessage:
+        vm = own(db, VendorMessage, reply_id, realtor)
+        if vm.status != "review":
+            raise HTTPException(status_code=409, detail="This reply was already handled.")
+        return vm
+
+    @app.post("/replies/{reply_id}/quote")
+    def reply_quote(request: Request, reply_id: str, ctx=Depends(current), csrf_token: str = Form(...),
+                    quote_id: str = Form(...), amount: str = Form(...), earliest: str = Form(""),
+                    duration_days: str = Form(""), next: str = Form("/actions")):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        vm = own_reply(db, realtor, reply_id)
+        q = own(db, Quote, quote_id, realtor)
+        dest = _safe_next(next, "/actions")
+        amt = _int(amount)
+        if not amt:
+            return back(dest, error="Enter the price.")
+        try:
+            when = date.fromisoformat(earliest) if earliest else None
+            res = vi.resolve_as_quote(db, svc, realtor, vm, q, amt, when, _int(duration_days), today_fn())
+        except (ValueError, co.CoordError) as e:
+            return back(dest, error=str(e) if isinstance(e, co.CoordError) else "Check the date.")
+        db.commit()
+        return back(dest, done=vm.outcome)
+
+    @app.post("/replies/{reply_id}/move")
+    def reply_move(request: Request, reply_id: str, ctx=Depends(current), csrf_token: str = Form(...),
+                   start: str = Form(...), next: str = Form("/actions")):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        vm = own_reply(db, realtor, reply_id)
+        dest = _safe_next(next, "/actions")
+        try:
+            vi.resolve_move(db, realtor, vm, date.fromisoformat(start), today_fn())
+        except (ValueError, co.CoordError) as e:
+            return back(dest, error=str(e) if isinstance(e, co.CoordError) else "Pick a date.")
+        db.commit()
+        return back(dest, done=vm.outcome)
+
+    @app.post("/replies/{reply_id}/read")
+    def reply_read(request: Request, reply_id: str, ctx=Depends(current), csrf_token: str = Form(...),
+                   next: str = Form("/actions")):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        vi.resolve_read(db, realtor, own_reply(db, realtor, reply_id))
+        db.commit()
+        return back(_safe_next(next, "/actions"), done="Marked as read.")
+
+    @app.post("/dev/simulate/vendor-reply")
+    def dev_vendor_reply(request: Request, ctx=Depends(current), csrf_token: str = Form(...),
+                         vendor_id: str = Form(...), text: str = Form(...), next: str = Form("/actions")):
+        """Dev only: send a vendor message through the real webhook code, then run the worker."""
+        if not cfg.dev_mode:
+            raise HTTPException(status_code=404)
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        v = own(db, Vendor, vendor_id, realtor)
+        dest = _safe_next(next, "/actions")
+        if v.prefers == "sms" and v.phone:
+            num = db.scalar(select(Channel.value).where(Channel.realtor_id == realtor.id, Channel.kind == "sms_number"))
+            r = ingest_twilio(db, {"To": num, "From": v.phone, "Body": text,
+                                   "MessageSid": "SMsim" + pysecrets.token_hex(8)})
+        else:
+            hash_ = db.scalar(select(Channel.value).where(Channel.realtor_id == realtor.id,
+                                                          Channel.kind == "email_inbound"))
+            q = db.scalar(select(Quote).where(Quote.vendor_id == v.id, Quote.status.in_(vi.OPEN_QUOTE))
+                          .order_by(Quote.requested_at.desc()))
+            tag = vi.reply_tag(hash_, q.id) if q else hash_
+            r = ingest_postmark(db, {"From": v.email, "FromFull": {"Email": v.email}, "Subject": "Re: your request",
+                                     "TextBody": text, "MailboxHash": tag,
+                                     "MessageID": "sim-" + pysecrets.token_hex(8)})
+        if r.status != "vendor_reply":
+            return back(dest, error=f"Not treated as a vendor reply ({r.status}).")
+        if database is not None:
+            from real_agent.app.worker import run_once
+            run_once(database, svc)
+        with database.session() as fresh:
+            vm = fresh.get(VendorMessage, r.vendor_message_id)
+            msg = vm.outcome or f"Reply received ({vm.status})."
+        return back(dest, done=("To check: " if vm.status == "review" else "") + msg)

@@ -15,7 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from real_agent.app.db import Channel, Consent, InquiryRow, Job, RawMessage, Realtor, log_event, now
+from real_agent.app import vendor_inbox as vi
+from real_agent.app.db import Channel, Consent, InquiryRow, Job, RawMessage, Realtor, Vendor, log_event, now
 from real_agent.app.seed import e164
 from real_agent.inbox.parsers import RawEmail, RawSMS, parse_email, parse_sms
 from real_agent.models import Inquiry
@@ -32,9 +33,10 @@ _FWD_MARKERS = re.compile(
 
 @dataclass
 class IngestResult:
-    status: str  # created | duplicate | unknown_realtor | opt_out | opt_in | help | ignored
+    status: str  # created | vendor_reply | duplicate | unknown_realtor | opt_out | opt_in | help | ignored
     inquiry_id: str | None = None
     realtor_id: str | None = None
+    vendor_message_id: str | None = None
 
 
 def html_to_text(s: str) -> str:
@@ -122,6 +124,7 @@ def ingest_postmark(db: Session, payload: dict, provider: str = "postmark") -> I
     """Postmark inbound webhook JSON -> inquiry. The realtor is found by the address's +hash."""
     mailbox_hash = payload.get("MailboxHash") or next(
         (t.get("MailboxHash") for t in payload.get("ToFull") or [] if t.get("MailboxHash")), None)
+    mailbox_hash, quote_tag = vi.split_hash(mailbox_hash)
     realtor = _realtor_by_channel(db, "email_inbound", mailbox_hash)
     message_id = payload.get("MessageID") or f"{payload.get('From')}|{payload.get('Subject')}|{payload.get('Date')}"
     raw = _save_raw(db, realtor, provider, message_id, payload)
@@ -136,6 +139,17 @@ def ingest_postmark(db: Session, payload: dict, provider: str = "postmark") -> I
     subject = payload.get("Subject") or ""
     body = payload.get("TextBody") or html_to_text(payload.get("HtmlBody") or "")
     reply_to = parseaddr(payload.get("ReplyTo") or "")[1] or None
+
+    # A vendor answering a quote request or booking: not a lead.
+    vendor = vi.vendor_by_email(db, realtor.id, from_addr)
+    tagged = vi.quote_by_tag(db, realtor.id, quote_tag)
+    if vendor is None and tagged is not None:
+        vendor = db.get(Vendor, tagged.vendor_id)
+    if vendor is not None:
+        text = (payload.get("StrippedTextReply") or "").strip() or vi.strip_quoted(body)
+        vm = vi.store_reply(db, realtor, raw, vendor, "email", text, subject=subject, tag=quote_tag)
+        db.commit()
+        return IngestResult("vendor_reply", realtor_id=realtor.id, vendor_message_id=vm.id)
 
     # A realtor forwarding a lead by hand: read the original sender and message instead.
     own = {realtor.email.lower()} | {c.value.lower() for c in db.scalars(
@@ -191,6 +205,11 @@ def ingest_twilio(db: Session, form: dict, provider: str = "twilio") -> IngestRe
     # Texting us first is consent to a reply in the same thread, unless they opted out before.
     if current_consent(db, realtor.id, sender) != "revoked":
         db.add(Consent(realtor_id=realtor.id, phone=sender, status="granted", method="texted_first"))
+    vendor = vi.vendor_by_phone(db, realtor.id, sender)
+    if vendor is not None:
+        vm = vi.store_reply(db, realtor, raw, vendor, "sms", body)
+        db.commit()
+        return IngestResult("vendor_reply", realtor_id=realtor.id, vendor_message_id=vm.id)
     inq = parse_sms(RawSMS(from_number=sender, body=body, received_at=now()))
     row = _store_inquiry(db, realtor, raw, inq)
     db.commit()
