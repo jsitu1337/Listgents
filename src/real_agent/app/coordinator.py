@@ -19,7 +19,7 @@ import hashlib
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from real_agent.app.db import (
@@ -890,3 +890,119 @@ def draft_cost_summary(db: Session, realtor: Realtor, listing: CoordListing) -> 
 
 def money(n: int | None) -> str:
     return "" if n is None else f"${n:,}"
+
+
+# --- editing a listing, cancelling or swapping a booking -------------------------------------------
+
+LISTING_FIELDS = ("address", "city", "seller_name", "seller_email", "seller_phone", "list_price", "beds", "baths",
+                  "sqft", "prep_start", "target_live", "access_notes")
+
+
+def update_listing(db: Session, realtor: Realtor, listing: CoordListing, changes: dict,
+                   today: date | None = None) -> list[str]:
+    """Apply edits; returns the names of the fields that changed."""
+    changed = []
+    for k, v in changes.items():
+        if k in LISTING_FIELDS and getattr(listing, k) != v:
+            setattr(listing, k, v)
+            changed.append(k)
+    if changed:
+        db.flush()
+        s = compute(db, listing, today)
+        log_event(db, "listing_edited", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
+                  fields=changed, projected_live=s.projected_live.isoformat() if s.projected_live else None)
+    return changed
+
+
+CANCEL_REASONS = {
+    "vendor_cant": "The vendor can't do it",
+    "found_other": "Going with someone else",
+    "not_needed": "The house doesn't need it anymore",
+    "other": "Something else",
+}
+
+
+def cancel_booking(db: Session, realtor: Realtor, task: CoordTask, reason: str = "other", reask: bool = True,
+                   today: date | None = None, svc=None) -> list[Action]:
+    """Un-book the vendor on a task, tell them (if they'd been told it was booked), reopen the job."""
+    if task.status != "booked" or not task.vendor_id:
+        raise CoordError("Nobody is booked for this.")
+    listing = db.get(CoordListing, task.listing_id)
+    before = _snapshot(db, listing, today)
+    vendor = db.get(Vendor, task.vendor_id)
+    when = task.start
+    accepted = db.scalar(select(Quote).where(Quote.task_id == task.id, Quote.vendor_id == vendor.id,
+                                             Quote.status == "accepted"))
+    if accepted:
+        accepted.status = "cancelled"
+    told = db.scalar(select(Action).where(Action.task_id == task.id, Action.vendor_id == vendor.id,
+                                          Action.kind == "booking", Action.status == "sent")) is not None
+    for a in db.scalars(select(Action).where(Action.task_id == task.id, Action.vendor_id == vendor.id,
+                                             Action.status == "pending")):
+        a.status, a.decided_at = "dismissed", now()
+    task.vendor_id, task.cost, task.pinned, task.start = None, None, False, None
+    if reason != "not_needed":  # earlier quotes come back so the agent can pick one
+        for q in db.scalars(select(Quote).where(Quote.task_id == task.id, Quote.status == "declined",
+                                                Quote.amount.is_not(None))):
+            q.status = "received"
+    db.flush()
+    actions: list[Action] = []
+    if told:
+        day = fmt(when, "%a %b %-d") if when else "the planned date"
+        body = {
+            "vendor_cant": f"Hi {_first(vendor.name)},\n\nThanks for letting me know, no problem at all. I'll line up "
+                           f"someone else for {task.title.lower()} at {listing.address}. Hope to work together on the "
+                           f"next one.",
+            "not_needed": f"Hi {_first(vendor.name)},\n\nChange of plans at {listing.address}: the sellers have decided "
+                          f"to skip {task.title.lower()}, so we need to cancel {day}. Sorry for the shuffle, and "
+                          f"thank you for making room for us.",
+        }.get(reason, f"Hi {_first(vendor.name)},\n\nChange of plans at {listing.address}: we need to cancel "
+                      f"{task.title.lower()} on {day}. Sorry for the shuffle, and thank you for making room for us. "
+                      f"I'll keep you in mind for the next one.")
+        actions.append(_add_action(db, realtor, listing, "cancel", f"{body}\n\n{_sign(realtor)}", task=task,
+                                   vendor=vendor, quote=accepted,
+                                   subject=f"Re: {task.title} at {listing.address}",
+                                   why=f"Let {vendor.company or vendor.name} know the booking is off."))
+    if reason == "not_needed":
+        _withdraw(db, realtor, listing, task)
+    else:
+        got = db.scalar(select(func.count()).select_from(Quote).where(Quote.task_id == task.id,
+                                                                      Quote.status == "received"))
+        asked = db.scalar(select(func.count()).select_from(Quote).where(Quote.task_id == task.id,
+                                                                        Quote.status.in_(("draft", "requested"))))
+        task.status = "quoted" if got else ("requested" if asked else "todo")
+        if reask:
+            try:
+                actions += draft_quote_requests(db, realtor, task, today, svc=svc)
+            except CoordError:
+                pass  # nobody left to ask: the task page says so
+    db.flush()
+    after = compute(db, listing, today).projected_live
+    upd = _seller_update(db, realtor, listing, before.get("live"), after,
+                         f"{vendor.company or vendor.name} is off {task.title.lower()}, and we're rebooking it.")
+    if upd and reason != "not_needed":
+        actions.append(upd)
+    log_event(db, "booking_cancelled", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
+              task=task.key, vendor_id=vendor.id, reason=reason, told_vendor=told)
+    return actions
+
+
+def swap_booking(db: Session, realtor: Realtor, task: CoordTask, new_quote: Quote,
+                 today: date | None = None, svc=None) -> list[Action]:
+    """Book a different vendor who already quoted, cancelling the current booking."""
+    if new_quote.task_id != task.id:
+        raise CoordError("That quote is for a different job.")
+    if new_quote.vendor_id == task.vendor_id:
+        raise CoordError("That vendor is already booked.")
+    already_declined = {q.id for q in db.scalars(select(Quote).where(Quote.task_id == task.id,
+                                                                     Quote.status == "declined"))}
+    actions = cancel_booking(db, realtor, task, "found_other", reask=False, today=today, svc=svc)
+    if new_quote.status != "received":
+        raise CoordError("That vendor hasn't sent a quote.")
+    for q in db.scalars(select(Quote).where(Quote.id.in_(already_declined), Quote.id != new_quote.id)):
+        q.status = "declined"  # they already heard "no thanks"; don't send it twice
+    db.flush()
+    actions += accept_quote(db, realtor, new_quote, today)
+    log_event(db, "booking_swapped", f"realtor:{realtor.id}", realtor.id, None, listing_id=task.listing_id,
+              task=task.key, to_vendor=new_quote.vendor_id)
+    return actions

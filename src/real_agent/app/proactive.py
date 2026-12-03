@@ -292,6 +292,13 @@ def _resolve(c: Ctx) -> None:
         elif n.kind == "reask":
             t = c.db.get(CoordTask, n.task_id) if n.task_id else None
             gone = t is None or t.status in ("booked", "done", "skipped")
+        elif n.kind == "backed_out":  # gone once that vendor is no longer booked on the job
+            t = c.db.get(CoordTask, n.task_id) if n.task_id else None
+            q = c.db.get(Quote, n.quote_id) if n.quote_id else None
+            gone = t is None or q is None or t.vendor_id != q.vendor_id or t.status == "done"
+        elif n.kind == "price_change":  # gone once the agent handled that reply
+            vm = c.db.get(VendorMessage, n.key.split(":", 1)[1])
+            gone = vm is None or vm.status != "review"
         else:
             continue
         if gone:
@@ -353,7 +360,13 @@ def _digest(c: Ctx) -> None:
     d = writer.draft(c.svc.llm, llm_settings(c.svc.cfg), "digest",
                      {"facts": facts, "realtor": _voice(c.realtor), "channel": channel, "audience": "realtor"})
     to = c.realtor.phone if channel == "sms" else c.realtor.email
-    msg = c.svc.outbox.send(c.db, c.realtor, Outgoing(channel, to, d.body, subject=d.subject), purpose="digest")
+    from real_agent.app.alerts import queue_link
+
+    body = d.body
+    if needs or heads:
+        link = queue_link(c.svc.cfg, c.realtor.id)
+        body += f" {link}" if channel == "sms" else f"\n\nReview and approve from your phone: {link}"
+    msg = c.svc.outbox.send(c.db, c.realtor, Outgoing(channel, to, body, subject=d.subject), purpose="digest")
     _once(c, key, "digest", "realtor", f"Morning digest sent by {'text' if channel == 'sms' else 'email'}.",
           status="done", message_id=msg.id)
     c.report.sent += 1
@@ -383,6 +396,9 @@ def sweep(db: Session, svc, at: datetime | None = None, realtor_id: str | None =
             _listing_checks(c)
             _resolve(c)
             _digest(c)
+            from real_agent.app.alerts import notify_pending
+
+            notify_pending(db, svc, realtor, at)
             db.commit()
         except Exception:
             db.rollback()

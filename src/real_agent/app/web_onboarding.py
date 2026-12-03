@@ -58,6 +58,7 @@ def save_rules(db, realtor, form) -> None:
     hours = _int(form.get("followup_hours"))
     st.followup_hours = max(4, min(hours, 168)) if hours else None
     st.auto_checkins = bool(form.get("auto_checkins"))
+    st.urgent_alerts = bool(form.get("urgent_alerts"))
     if form.get("digest_channel") in ("email", "sms", "off"):
         st.digest_channel = form.get("digest_channel")
     for field, lo, hi in (("digest_hour", 0, 23), ("quiet_start", 0, 23), ("quiet_end", 0, 23)):

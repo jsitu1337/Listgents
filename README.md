@@ -150,6 +150,17 @@ in the facts, falls back to the template, and adds the signature itself.
 
 In dev mode, **Needs you > Dev: run the proactive check** runs it now or as if hours or days later.
 
+## Phone links and urgent alerts
+
+Urgent problems text the agent right away (held during their quiet hours): a booked vendor backs
+out, a booked vendor changes their price, a listing is going to miss its go-live. Each text links
+to a small page where they can act without signing in, for example "Cancel their booking and ask
+others". The morning summary links to a page listing everything waiting, and each item opens a page
+to read, edit and send (or not send) that one message.
+
+Links are short signed tokens (`secrets.short_sign`) scoped to one message, one heads-up or the
+agent's queue, and they expire (7 days, 3 days, 36 hours). Code: `app/alerts.py`, `app/web_mobile.py`.
+
 ## Command line
 
 The original CLI still works on the bundled sample files:
@@ -164,6 +175,6 @@ real-agent serve | worker | sweep [--at TIME] | migrate | makemigration "msg" | 
 ## Tests
 
 ```bash
-pytest     # 106 tests, no network, no keys
+pytest     # 120 tests, no network, no keys
 TEST_DATABASE_URL=postgresql://...  pytest tests/test_migrations.py   # also on a throwaway Postgres
 ```

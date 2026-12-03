@@ -380,6 +380,7 @@ class Nudge(Base):
     status: Mapped[str] = mapped_column(String(12), default="open", index=True)  # open | done | dismissed
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime)  # urgent ones are texted to the agent right away
 
 
 class CoordSettings(Base):
@@ -406,6 +407,7 @@ class CoordSettings(Base):
     digest_channel: Mapped[str | None] = mapped_column(String(8))  # email | sms | off
     quiet_start: Mapped[int | None] = mapped_column(Integer)  # no vendor messages from this local hour...
     quiet_end: Mapped[int | None] = mapped_column(Integer)  # ...until this one
+    urgent_alerts: Mapped[bool | None] = mapped_column(Boolean)  # text the agent at once for urgent problems (None = on)
 
 
 def engine_options(url: str) -> dict:

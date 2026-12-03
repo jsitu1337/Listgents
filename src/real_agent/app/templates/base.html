@@ -209,6 +209,14 @@ details.tradecaps{margin-top:10px;padding-top:10px;border-top:1px dashed var(--l
 .hk{font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;text-align:center;background:var(--warnbg);color:var(--warn)}
 .head.late .hk{background:var(--latebg);color:var(--late)}
 .ht{font-size:14.5px}.ht a{margin-left:6px}
+/* phone pages */
+main.m{padding-top:14px}
+.m-h{font-size:24px}
+.m-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.m-stack{display:flex;flex-direction:column;gap:10px}.m-stack .btn{width:100%;min-height:48px}
+.m-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:13px 16px;border-bottom:1px solid var(--line);text-decoration:none;font-size:14.5px}
+.m-item:last-child{border-bottom:0}.m-item:hover{background:var(--sunk)}.chev{color:var(--soft);font-size:20px}
+.cancelbox summary{cursor:pointer}
 {% block style %}{% endblock %}
 </style>
 </head>

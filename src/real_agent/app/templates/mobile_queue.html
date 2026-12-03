@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block main_class %}narrow m{% endblock %}
+{% block title %}Waiting for you · Real{% endblock %}
+{% block body %}
+<p class="eyebrow">Hi {{ realtor_name }}</p>
+<h1>{% if items or heads %}{{ items|length + heads|length }} thing{{ 's' if (items|length + heads|length) != 1 }} waiting{% else %}You're all caught up{% endif %}</h1>
+{% if heads %}
+<h2>Heads-up</h2>
+<div class="card" style="padding:2px 0">
+  {% for h in heads %}<a class="m-item" href="{{ h.link }}"><span class="pill {{ 'late' if h.n.kind in ('late','backed_out') else 'warn' }}">{{ {"late": "Late", "tight": "Tight", "overdue": "Finished?", "unbooked": "Book soon", "reask": "No reply", "backed_out": "Vendor out", "price_change": "New price"}.get(h.n.kind, "Heads-up") }}</span><span>{{ h.n.text }}</span><span class="chev">›</span></a>{% endfor %}
+</div>
+{% endif %}
+{% if items %}
+<h2>Messages to approve</h2>
+<div class="card" style="padding:2px 0">
+  {% for i in items %}<a class="m-item" href="{{ i.link }}"><span class="pill">{{ i.label }}</span><span>{{ i.why }}<span class="tiny muted" style="display:block">{{ i.where }}</span></span><span class="chev">›</span></a>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -41,6 +41,8 @@
   </div>
   <label class="switch" style="margin-top:14px"><input type="checkbox" name="auto_checkins" value="1" {{ 'checked' if prefs.auto_checkins }}><span class="knob"></span>
     <span><b>Send day-before check-ins</b><span class="small muted">The day before a booked visit, the agent asks the vendor to confirm and passes on the access notes. Off: drafted for your OK.</span></span></label>
+  <label class="switch" style="margin-top:14px"><input type="checkbox" name="urgent_alerts" value="1" {{ 'checked' if st.urgent_alerts is not false }}><span class="knob"></span>
+    <span><b>Text me right away when it's urgent</b><span class="small muted">A booked vendor backs out, a booked vendor changes their price, or a listing is going to miss its go-live. Each text has a link to deal with it from your phone. Held during your quiet hours.</span></span></label>
   <div class="rule-sub">
     <div class="row"><label for="dc" style="margin:0"><b>Morning summary</b></label>
       <select id="dc" name="digest_channel" style="width:auto">{% for v, label in (("email", "by email"), ("sms", "by text"), ("off", "off")) %}<option value="{{ v }}" {{ 'selected' if prefs.digest_channel == v }}>{{ label }}</option>{% endfor %}</select>

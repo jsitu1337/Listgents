@@ -33,6 +33,7 @@ from real_agent.app.senders import Outgoing
 from real_agent.app.service import ActionError, Services, approve, llm_settings, reject
 from real_agent.app.migrate import prepare as prepare_db
 from real_agent.app.web_listings import mount as mount_listings
+from real_agent.app.web_mobile import mount as mount_mobile
 from real_agent.app.web_onboarding import mount as mount_onboarding
 from real_agent.app.worker import run_once, start_thread
 from real_agent.dates import fmt
@@ -439,6 +440,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
 
     mount_listings(app, current=current, render=render, check_csrf=check_csrf, svc=svc, cfg=cfg, database=database)
     mount_onboarding(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg)
+    mount_mobile(app, render=render, svc=svc, cfg=cfg, database=database)
     return app
 
 

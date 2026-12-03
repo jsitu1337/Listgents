@@ -20,6 +20,10 @@
   </form>
   {% endif %}
   <div class="row" style="margin-top:8px">
+    {% if r.task and rd.intent == 'decline' and r.task.status == 'booked' and r.task.vendor_id == vm.vendor_id %}
+    <form method="post" action="/replies/{{ vm.id }}/cancel"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+      <button class="btn small">Cancel their booking and ask others</button></form>
+    {% endif %}
     {% if r.task and rd.intent in ('reschedule',) %}
     <form method="post" action="/replies/{{ vm.id }}/move" class="row"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
       <input type="date" name="start" value="{{ rd.earliest_date or '' }}" style="width:auto" aria-label="New date"><button class="btn small">Move job to this date</button></form>

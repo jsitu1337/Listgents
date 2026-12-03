@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 from real_agent.app import coordinator as co
 from real_agent.app.db import (
-    Action, Channel, CoordListing, CoordTask, Job, Quote, RawMessage, Realtor, Vendor, VendorMessage,
+    Action, Channel, CoordListing, CoordTask, Job, Nudge, Quote, RawMessage, Realtor, Vendor, VendorMessage,
     log_event, now,
 )
 from real_agent.app.seed import e164
@@ -245,6 +245,10 @@ def apply_reading(db: Session, svc, realtor: Realtor, vm: VendorMessage, c: Cand
 
     if intent == "quote":
         probs = _quote_problems(reading, c.quote, today)
+        if c.quote.status == "accepted" and reading.get("amount"):
+            _urgent(db, realtor, vm, c, "price_change",
+                    f"{vname} now says ${reading['amount']:,} for {where} (booked at "
+                    f"${c.task.cost or 0:,}).")
         if probs:
             return _done(vm, "review", f"Price for {where} to confirm: " + "; ".join(probs) + ".")
         earliest = _parse_date(reading.get("earliest_date"))
@@ -257,6 +261,9 @@ def apply_reading(db: Session, svc, realtor: Realtor, vm: VendorMessage, c: Cand
 
     if intent == "decline":
         if c.quote.status == "accepted":
+            day = fmt(c.task.start, "%a %b %-d") if c.task.start else "the booked date"
+            _urgent(db, realtor, vm, c, "backed_out",
+                    f"{vname} says they can't do {c.task.title.lower()} at {c.listing.address} ({day}).")
             return _done(vm, "review", f"{vname} is booked for {where} but says they can't do it.")
         c.quote.status = "passed"
         msg = f"{vname} passed on {where}."
@@ -294,6 +301,15 @@ def apply_reading(db: Session, svc, realtor: Realtor, vm: VendorMessage, c: Cand
         return _done(vm, "applied", f"{vname} asked: {q} A reply is waiting for you to fill in.")
 
     return _done(vm, "review", f"{vname}: {reading.get('summary') or 'see message'}")
+
+
+def _urgent(db: Session, realtor: Realtor, vm: VendorMessage, c: Candidate, kind: str, text: str) -> None:
+    """A heads-up the agent gets by text right away (see alerts.py)."""
+    key = f"{kind}:{vm.id}"
+    if db.scalar(select(Nudge).where(Nudge.realtor_id == realtor.id, Nudge.key == key)) is None:
+        db.add(Nudge(realtor_id=realtor.id, key=key, kind=kind, audience="realtor", text=text, status="open",
+                     listing_id=c.listing.id, task_id=c.task.id, quote_id=c.quote.id))
+        db.flush()
 
 
 def local_today(cfg) -> date:
@@ -341,6 +357,10 @@ def process_vendor_reply(db: Session, svc, vm_id: str, today: date | None = None
     log_event(db, f"vendor_reply_{vm.status}", "worker", realtor.id, None, listing_id=vm.listing_id,
               vendor_message_id=vm.id, intent=reading.get("intent"), matched_by=vm.matched_by)
     db.commit()
+    from real_agent.app.alerts import notify_pending
+
+    if notify_pending(db, svc, realtor):
+        db.commit()
     return vm
 
 

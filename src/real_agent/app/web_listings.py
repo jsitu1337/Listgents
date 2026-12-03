@@ -302,7 +302,9 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             "vendors": vendors, "available": available, "actions": actions, "deps": deps, "blocks": blocks,
             "live_if": live_if, "error": error, "done": done, "trades": co.TRADES, "labels": ACTION_LABELS,
             "scope": co.scope_text(task), "rule": co.describe_rule(settings, listing),
-            "cap": co.cap_for(settings, listing, task.trade), "auto_note": auto_note})
+            "cap": co.cap_for(settings, listing, task.trade), "auto_note": auto_note,
+            "cancel_reasons": co.CANCEL_REASONS,
+            "earlier": [q for q in quotes if q.status == "declined" and q.amount is not None]})
 
     def task_redirect(listing_id, task_id, **q):
         return back(f"/listings/{listing_id}/t/{task_id}", **q)
@@ -624,3 +626,87 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         report = sweep(db, svc, at=at, realtor_id=realtor.id)
         when = "now" if not offset else f"as if it were {offset} hours from now"
         return back(_safe_next(next, "/actions"), done=f"Ran the proactive check {when}. {report.summary()}")
+
+    # --- editing a listing ----------------------------------------------------------------------
+    @app.get("/listings/{listing_id}/edit", response_class=HTMLResponse)
+    def listing_edit(request: Request, listing_id: str, ctx=Depends(current), error: str = ""):
+        realtor, csrf, db = ctx
+        listing = own(db, CoordListing, listing_id, realtor)
+        return render(request, "listing_edit.html", {"realtor": realtor, "csrf": csrf, "l": listing, "error": error})
+
+    @app.post("/listings/{listing_id}/edit")
+    async def listing_edit_save(request: Request, listing_id: str, ctx=Depends(current)):
+        realtor, _, db = ctx
+        form = await request.form()
+        check_csrf(request, form.get("csrf_token", ""))
+        listing = own(db, CoordListing, listing_id, realtor)
+        text = lambda k: (form.get(k) or "").strip() or None  # noqa: E731
+        try:
+            dates = {k: (date.fromisoformat(form[k]) if form.get(k) else None) for k in ("prep_start", "target_live")}
+        except ValueError:
+            return back(f"/listings/{listing.id}/edit", error="Check the dates.")
+        if not text("address"):
+            return back(f"/listings/{listing.id}/edit", error="The address can't be blank.")
+        changed = co.update_listing(db, realtor, listing, {
+            "address": text("address"), "city": text("city"), "seller_name": text("seller_name"),
+            "seller_email": (text("seller_email") or "").lower() or None, "seller_phone": e164(form.get("seller_phone")),
+            "list_price": _int(form.get("list_price")), "beds": _int(form.get("beds")), "baths": text("baths"),
+            "sqft": _int(form.get("sqft")), "access_notes": text("access_notes"), **dates}, today_fn())
+        db.commit()
+        return back(f"/listings/{listing.id}", done="Saved." if changed else "No changes.")
+
+    # --- cancelling or swapping a booking -------------------------------------------------------------
+    @app.post("/listings/{listing_id}/t/{task_id}/cancel")
+    def task_cancel(request: Request, listing_id: str, task_id: str, ctx=Depends(current),
+                    csrf_token: str = Form(...), reason: str = Form("other"), reask: str = Form("")):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        task = own(db, CoordTask, task_id, realtor)
+        try:
+            acts = co.cancel_booking(db, realtor, task, reason if reason in co.CANCEL_REASONS else "other",
+                                     reask=bool(reask), today=today_fn(), svc=svc)
+        except co.CoordError as e:
+            return task_redirect(listing_id, task_id, error=str(e))
+        db.commit()
+        pending = sum(1 for a in acts if a.status == "pending")
+        sent = sum(1 for a in acts if a.status == "sent")
+        msg = "Booking cancelled." + (f" {pending} message{'s' if pending != 1 else ''} waiting for your OK." if pending
+                                      else "") + (f" {sent} sent under your rules." if sent else "")
+        if task.status == "skipped":
+            return back(f"/listings/{listing_id}", done=msg + " The job is off the checklist.")
+        return task_redirect(listing_id, task_id, done=msg)
+
+    @app.post("/listings/{listing_id}/t/{task_id}/swap")
+    def task_swap(request: Request, listing_id: str, task_id: str, ctx=Depends(current),
+                  csrf_token: str = Form(...), quote_id: str = Form(...)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        task = own(db, CoordTask, task_id, realtor)
+        q = own(db, Quote, quote_id, realtor)
+        try:
+            acts = co.swap_booking(db, realtor, task, q, today_fn(), svc=svc)
+        except co.CoordError as e:
+            db.rollback()
+            return task_redirect(listing_id, task_id, error=str(e))
+        db.commit()
+        v = db.get(Vendor, q.vendor_id)
+        return task_redirect(listing_id, task_id,
+                             done=f"Switched to {v.company or v.name}. {len(acts)} messages drafted for your OK.")
+
+    @app.post("/replies/{reply_id}/cancel")
+    def reply_cancel(request: Request, reply_id: str, ctx=Depends(current), csrf_token: str = Form(...),
+                     next: str = Form("/actions")):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        vm = own_reply(db, realtor, reply_id)
+        task = db.get(CoordTask, vm.task_id) if vm.task_id else None
+        dest = _safe_next(next, "/actions")
+        if task is None:
+            return back(dest, error="Pick which job this is about first.")
+        try:
+            co.cancel_booking(db, realtor, task, "vendor_cant", reask=True, today=today_fn(), svc=svc)
+        except co.CoordError as e:
+            return back(dest, error=str(e))
+        vm.status, vm.outcome, vm.handled_at = "applied", "Booking cancelled; other vendors asked.", now()
+        db.commit()
+        return back(dest, done="Booking cancelled and other vendors asked. Check the drafts below.")

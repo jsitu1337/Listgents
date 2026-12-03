@@ -43,6 +43,30 @@
 {% set drafted = quotes|selectattr('status','equalto','draft')|list %}
 {% set settled = quotes|selectattr('status','in',['accepted','declined'])|list %}
 
+{% if t.status == 'booked' and t.vendor_id %}
+<details class="card cancelbox">
+  <summary><b>Cancel or change this booking</b> <span class="small muted">{{ vendors[t.vendor_id].company or vendors[t.vendor_id].name }}{% if t.start %} · {{ t.start|fmt('%a %b %-d') }}{% endif %}</span></summary>
+  {% if earlier %}
+  <p class="small" style="margin:10px 0 6px"><b>Book someone who already quoted instead</b></p>
+  {% for q in earlier %}{% set vd = vendors[q.vendor_id] %}
+  <form method="post" action="/listings/{{ l.id }}/t/{{ t.id }}/swap" class="spread" style="padding:6px 0;border-top:1px solid var(--line)">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="quote_id" value="{{ q.id }}">
+    <span>{{ vd.company or vd.name }} · ${{ "{:,}".format(q.amount) }}{% if q.earliest %} · from {{ q.earliest|fmt('%a %b %-d') }}{% endif %}</span>
+    <button class="btn ghost small">Book instead</button>
+  </form>
+  {% endfor %}
+  {% endif %}
+  <form method="post" action="/listings/{{ l.id }}/t/{{ t.id }}/cancel" style="margin-top:10px">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label for="reason">Or cancel {{ vendors[t.vendor_id].company or vendors[t.vendor_id].name }}: why?</label>
+    <select id="reason" name="reason">{% for k, label in cancel_reasons.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+    <label class="check"><input type="checkbox" name="reask" value="1" checked> Ask other vendors for quotes</label>
+    <p class="small muted" style="margin:4px 0 10px">If they were told it's booked, a short cancellation is drafted for your OK. "Doesn't need it" also takes the job off the checklist.</p>
+    <button class="btn ghost">Cancel booking</button>
+  </form>
+</details>
+{% endif %}
+
 {% if t.trade %}
 <h2>Quotes</h2>
 {% if got %}

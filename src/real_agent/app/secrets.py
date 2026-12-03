@@ -39,6 +39,35 @@ def sign(app_secret: str, purpose: str, data: dict, ttl_seconds: int) -> str:
     return f"{body}.{_b64(mac)}"
 
 
+def short_sign(app_secret: str, purpose: str, ident: str, ttl_seconds: int) -> str:
+    """A compact signed token for links in text messages: '<id>.<expiry>.<mac>' (~56 characters)."""
+    exp = _b36(int(time.time()) + ttl_seconds)
+    body = f"{ident}.{exp}"
+    mac = hmac.new(app_secret.encode(), f"{purpose}:{body}".encode(), hashlib.sha256).digest()[:12]
+    return f"{body}.{_b64(mac)}"
+
+
+def short_verify(app_secret: str, purpose: str, token: str) -> str | None:
+    """The id inside a short_sign token, or None if it's forged, for another purpose, or expired."""
+    try:
+        ident, exp, mac = token.split(".")
+        expected = hmac.new(app_secret.encode(), f"{purpose}:{ident}.{exp}".encode(), hashlib.sha256).digest()[:12]
+        if not hmac.compare_digest(_unb64(mac), expected) or int(exp, 36) < time.time():
+            return None
+        return ident
+    except Exception:
+        return None
+
+
+def _b36(n: int) -> str:
+    chars = "0123456789abcdefghijklmnopqrstuvwxyz"
+    out = ""
+    while n:
+        n, r = divmod(n, 36)
+        out = chars[r] + out
+    return out or "0"
+
+
 def verify(app_secret: str, purpose: str, token: str) -> dict | None:
     try:
         body, mac = token.split(".", 1)

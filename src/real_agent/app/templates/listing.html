@@ -120,11 +120,12 @@
 
 <div class="grid2">
   <div>
-    <h2>Details</h2>
+    <div class="spread" style="margin-top:28px;margin-bottom:10px"><h2 style="margin:0">Details</h2><a class="btn ghost small" href="/listings/{{ l.id }}/edit">Edit</a></div>
     <div class="card">
       <dl class="kv">
         <dt>Seller</dt><dd>{{ l.seller_name or "—" }}</dd>
-        <dt>Contact</dt><dd>{{ l.seller_email or "" }}{% if l.seller_email and l.seller_phone %} · {% endif %}{{ l.seller_phone or "" }}</dd>
+        <dt>Contact</dt><dd>{{ l.seller_email or "" }}{% if l.seller_email and l.seller_phone %} · {% endif %}{{ l.seller_phone|phone }}</dd>
+        <dt>Go-live</dt><dd>{{ l.target_live|fmt('%b %-d, %Y') if l.target_live else "—" }}</dd>
         <dt>Prep starts</dt><dd>{{ l.prep_start|fmt('%b %-d, %Y') if l.prep_start else "—" }}</dd>
         <dt>Access</dt><dd>{{ l.access_notes or "—" }}</dd>
       </dl>
