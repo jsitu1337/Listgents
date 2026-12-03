@@ -4,6 +4,7 @@
 {% block body %}
 {% if saved %}<div class="notice">Saved.</div>{% endif %}
 <h1>Settings</h1>
+<p class="muted" style="margin-top:-6px">Your vendors, prep defaults and automations are set up in <a href="/onboarding">Setup</a>. Approval limits also live on <a href="/rules">Rules</a>.</p>
 <form method="post" action="/settings">
 <input type="hidden" name="csrf_token" value="{{ csrf }}">
 

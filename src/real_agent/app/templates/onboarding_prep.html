@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Setup: prep defaults · Real{% endblock %}
+{% block body %}
+{% include "_onboarding_head.html" %}
+<h1>What do your listings usually need?</h1>
+<p class="muted" style="margin-top:-6px">These come pre-checked on every new listing, so you only adjust what's different about each house. Details you add here go into every request for that item.</p>
+<form method="post" action="/onboarding/prep">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <div class="card">
+    <h3>Timing</h3>
+    <label for="days" style="margin-top:4px">Usual time from signing to go-live</label>
+    <div class="row"><input id="days" name="days_to_live" inputmode="numeric" value="{{ days }}" style="width:90px"> <span class="muted">days. Sets the default promised date on a new listing.</span></div>
+  </div>
+  {% include "_checklist.html" %}
+  <div class="card small muted" style="margin-top:14px">Always on every plan: {% for i in core %}{{ i.title }}{{ ", " if not loop.last }}{% endfor %}.</div>
+  <div class="ob-actions">
+    <a class="btn ghost" href="/onboarding/vendors">Back</a>
+    <button class="btn">Save and continue</button>
+  </div>
+</form>
+{% endblock %}

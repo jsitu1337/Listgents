@@ -33,6 +33,7 @@ from real_agent.app.senders import Outgoing
 from real_agent.app.service import ActionError, Services, approve, llm_settings, reject
 from real_agent.app.migrate import prepare as prepare_db
 from real_agent.app.web_listings import mount as mount_listings
+from real_agent.app.web_onboarding import mount as mount_onboarding
 from real_agent.app.worker import run_once, start_thread
 from real_agent.dates import fmt
 
@@ -66,6 +67,8 @@ def _ago(dt: datetime | None) -> str:
 
 TEMPLATES.env.filters["nl2br"] = _nl2br
 TEMPLATES.env.filters["fmt"] = fmt
+TEMPLATES.env.filters["phone"] = lambda p: (f"({p[2:5]}) {p[5:8]}-{p[8:]}" if p and len(p) == 12 and p.startswith("+1")
+                                            else (p or ""))
 TEMPLATES.env.filters["ago"] = _ago
 SOURCE_LABELS = {"zillow": "Zillow", "realtor_com": "Realtor.com", "sms": "Text", "email": "Email", "website": "Website"}
 TEMPLATES.env.filters["source"] = lambda s: SOURCE_LABELS.get(s, (s or "").replace("_", " "))
@@ -433,6 +436,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         return render(request, "error.html", {"code": exc.status_code, "detail": exc.detail}, status_code=exc.status_code)
 
     mount_listings(app, current=current, render=render, check_csrf=check_csrf, svc=svc, cfg=cfg, database=database)
+    mount_onboarding(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg)
     return app
 
 

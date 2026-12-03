@@ -5,25 +5,10 @@
 {% if saved %}<div class="notice">Rules saved.</div>{% endif %}
 <p class="eyebrow">Approval rules</p>
 <h1>What the agent can do without asking</h1>
-<p class="muted" style="margin-top:-6px">Everything else waits for you in Needs you. Seller updates, reschedules and cost summaries always wait for you.</p>
+<p class="muted" style="margin-top:-6px">Everything else waits for you in Needs you. <a href="/onboarding">Re-run setup</a> to change your vendors and prep defaults too.</p>
 <form method="post" action="/rules">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
-  <div class="card rule">
-    <label class="switch"><input type="checkbox" name="auto_book" value="1" {{ 'checked' if st.auto_book }}><span class="knob"></span>
-      <span><b>Auto-book small quotes</b><span class="small muted">When a vendor's quote comes in at or under your limit, book them and send the confirmation and declines without asking.</span></span></label>
-    <div class="rule-sub">
-      <label for="cap">Limit per item</label>
-      <div class="money"><span>$</span><input id="cap" name="auto_book_max" inputmode="numeric" value="{{ st.auto_book_max }}"></div>
-      <div class="presets">{% for v in (250, 500, 800, 1000, 1500) %}<button type="button" class="btn ghost small" onclick="document.getElementById('cap').value={{ v }}">${{ "{:,}".format(v) }}</button>{% endfor %}</div>
-      <label class="check"><input type="checkbox" name="on_time_only" value="1" {{ 'checked' if st.on_time_only }}> Only if it keeps go-live on or before the date promised to the seller</label>
-      <label class="check"><input type="checkbox" name="preferred_only" value="1" {{ 'checked' if st.preferred_only }}> Only from vendors marked preferred</label>
-      <p class="small muted" style="margin:6px 0 0">The first quote that fits gets booked. Each listing can raise, lower or turn off the limit from its plan page.</p>
-    </div>
-  </div>
-  <div class="card rule">
-    <label class="switch"><input type="checkbox" name="auto_send_requests" value="1" {{ 'checked' if st.auto_send_requests }}><span class="knob"></span>
-      <span><b>Send quote requests right away</b><span class="small muted">When an item goes on a checklist, the agent emails or texts your vendors without waiting for you to review each request.</span></span></label>
-  </div>
+  {% include "_automation_form.html" %}
   <button class="btn">Save rules</button>
   <span class="small muted" style="margin-left:10px">Now: {{ rule }}</span>
 </form>

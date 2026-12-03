@@ -145,12 +145,34 @@ def settings_for(db: Session, realtor_id: str) -> CoordSettings:
     return s
 
 
-def cap_for(settings: CoordSettings, listing: CoordListing) -> int | None:
-    """The auto-book limit for this listing, or None when auto-booking is off for it."""
+def cap_for(settings: CoordSettings, listing: CoordListing | None = None, trade: str | None = None) -> int | None:
+    """The auto-book limit, or None when auto-booking is off.
+
+    Most specific wins: the listing's own limit, then the trade's limit, then the overall limit.
+    A limit of 0 means always ask.
+    """
     if not settings.auto_book:
         return None
-    cap = listing.auto_cap if listing.auto_cap is not None else settings.auto_book_max
+    if listing is not None and listing.auto_cap is not None:
+        cap = listing.auto_cap
+    elif trade and trade in (settings.trade_caps or {}):
+        cap = settings.trade_caps[trade]
+    else:
+        cap = settings.auto_book_max
     return cap if cap and cap > 0 else None
+
+
+DEFAULT_DAYS_TO_LIVE = 21
+
+
+def default_items(settings: CoordSettings) -> set[str]:
+    if settings.default_items is not None:
+        return {k for k in settings.default_items if k in ITEMS}
+    return {i.key for i in OPTIONAL if i.default}
+
+
+def days_to_live(settings: CoordSettings) -> int:
+    return settings.days_to_live or DEFAULT_DAYS_TO_LIVE
 
 
 def describe_rule(settings: CoordSettings, listing: CoordListing | None = None) -> str:
@@ -158,6 +180,8 @@ def describe_rule(settings: CoordSettings, listing: CoordListing | None = None) 
     if not cap:
         return "Off: every booking waits for you."
     parts = [f"quotes up to ${cap:,}"]
+    if listing is None and settings.trade_caps:
+        parts.append(f"(own limits for {len(settings.trade_caps)} trade{'s' if len(settings.trade_caps) != 1 else ''})")
     if settings.preferred_only:
         parts.append("from preferred vendors")
     if settings.on_time_only:
@@ -591,7 +615,7 @@ def auto_review(db: Session, svc, realtor: Realtor, quote: Quote, today: date | 
     settings = settings_for(db, realtor.id)
     task = db.get(CoordTask, quote.task_id)
     listing = db.get(CoordListing, task.listing_id)
-    cap = cap_for(settings, listing)
+    cap = cap_for(settings, listing, task.trade)
 
     def skip(reason: str) -> AutoResult:
         log_event(db, "auto_book_skipped", "rule", realtor.id, None, listing_id=listing.id, task=task.key,

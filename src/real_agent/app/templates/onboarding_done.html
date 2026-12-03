@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Setup: ready · Real{% endblock %}
+{% block body %}
+{% include "_onboarding_head.html" %}
+<h1>You're set up{% if realtor.name %}, {{ realtor.name.split()[0] }}{% endif %}</h1>
+<p class="muted" style="margin-top:-6px">Here's what the agent will work with. Change any of it later from Rules, Vendors or Settings.</p>
+<div class="sum">
+  <div class="card"><div class="spread"><h3>You</h3><a class="small" href="/onboarding/profile">Edit</a></div>
+    <div class="small">{{ realtor.name }}{% if realtor.brokerage %} · {{ realtor.brokerage }}{% endif %}</div>
+    <div class="small muted">{% if realtor.tone %}Voice: {{ realtor.tone }}{% else %}No voice set yet{% endif %}</div>
+    <div class="small muted">{% if realtor.phone %}Alerts to {{ realtor.phone|phone }}{% else %}<span style="color:var(--warn)">No mobile for alerts yet</span>{% endif %}</div></div>
+  <div class="card"><div class="spread"><h3>Vendors</h3><a class="small" href="/onboarding/vendors">Edit</a></div>
+    <div class="small">{{ n_vendors }} vendor{{ 's' if n_vendors != 1 }}, {{ n_pref }} preferred</div>
+    {% if not n_vendors %}<div class="small" style="color:var(--warn)">The agent can't ask for quotes until you add some.</div>
+    {% elif missing %}<div class="small" style="color:var(--warn)">No vendor yet for {{ missing|join(', ') }}. The agent can't get quotes for those items.</div>{% endif %}</div>
+  <div class="card"><div class="spread"><h3>Prep defaults</h3><a class="small" href="/onboarding/prep">Edit</a></div>
+    <div class="small">{{ days }} days to go-live</div>
+    <div class="small muted">{% if items %}Pre-checked: {{ items|join(', ') }}{% else %}Nothing pre-checked beyond the basics{% endif %}</div></div>
+  <div class="card"><div class="spread"><h3>Automations</h3><a class="small" href="/onboarding/automations">Edit</a></div>
+    <div class="small">Auto-book: {{ rule }}</div>
+    {% if trade_caps %}<div class="small muted">{% for k, v in trade_caps.items() %}{{ trades.get(k, k) }}: {{ "always ask" if v == 0 else "$" ~ "{:,}".format(v) }}{{ "; " if not loop.last }}{% endfor %}</div>{% endif %}
+    <div class="small muted">Quote requests: {{ "sent right away" if st.auto_send_requests else "you review each one" }}</div></div>
+</div>
+<form method="post" action="/onboarding/done" class="ob-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <button class="btn" name="then" value="new">Start your first listing</button>
+  <button class="btn ghost" name="then" value="listings">Go to listings</button>
+</form>
+{% endblock %}

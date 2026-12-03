@@ -81,6 +81,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
     @app.get("/listings", response_class=HTMLResponse)
     def listings(request: Request, view: str = "active", ctx=Depends(current)):
         realtor, csrf, db = ctx
+        if realtor.onboarded_at is None:
+            return RedirectResponse("/onboarding/profile", status_code=303)
         today = today_fn()
         stmt = select(CoordListing).where(CoordListing.realtor_id == realtor.id)
         if view != "all":
@@ -111,9 +113,13 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         realtor, csrf, db = ctx
         today = today_fn()
         have = {t for (t,) in db.execute(select(Vendor.trade).where(Vendor.realtor_id == realtor.id)).all()}
+        st = co.settings_for(db, realtor.id)
+        db.commit()
         return render(request, "listing_new.html", {
             "realtor": realtor, "csrf": csrf, "groups": co.GROUPS, "trades": co.TRADES, "have": have,
-            "error": error, "default_start": today + timedelta(days=1), "default_live": today + timedelta(days=21)})
+            "defaults": co.default_items(st), "default_notes": st.default_item_notes or {},
+            "error": error, "default_start": today + timedelta(days=1),
+            "default_live": today + timedelta(days=co.days_to_live(st))})
 
     @app.post("/listings/new")
     async def listing_create(request: Request, ctx=Depends(current)):
@@ -164,6 +170,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             "realtor": realtor, "csrf": csrf, "l": listing, "s": s, "tl": _timeline(s, today), "today": today,
             "actions": actions, "received": received, "vendors": vendors, "events": events, "cs": cs,
             "settings": settings, "rule": co.describe_rule(settings, listing), "cap": co.cap_for(settings, listing),
+            "trade_caps": settings.trade_caps or {}, "trades_map": co.TRADES,
             "stages": STAGE_LABELS, "stage_list": LISTING_STAGES, "labels": ACTION_LABELS, "trades": co.TRADES,
             "cost_states": COST_STATES})
 
@@ -292,7 +299,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             "vendors": vendors, "available": available, "actions": actions, "deps": deps, "blocks": blocks,
             "live_if": live_if, "error": error, "done": done, "trades": co.TRADES, "labels": ACTION_LABELS,
             "scope": co.scope_text(task), "rule": co.describe_rule(settings, listing),
-            "cap": co.cap_for(settings, listing), "auto_note": auto_note})
+            "cap": co.cap_for(settings, listing, task.trade), "auto_note": auto_note})
 
     def task_redirect(listing_id, task_id, **q):
         return back(f"/listings/{listing_id}/t/{task_id}", **q)
@@ -376,32 +383,29 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
     # --- approval rules --------------------------------------------------------------------
     @app.get("/rules", response_class=HTMLResponse)
     def rules_page(request: Request, ctx=Depends(current), saved: int = 0):
+        from real_agent.app.web_onboarding import rules_context
+
         realtor, csrf, db = ctx
         settings = co.settings_for(db, realtor.id)
+        rctx = rules_context(db, realtor)
         overrides = db.scalars(select(CoordListing).where(CoordListing.realtor_id == realtor.id,
                                                           CoordListing.auto_cap.is_not(None))).all()
         recent = db.scalars(select(Event).where(Event.realtor_id == realtor.id, Event.kind.in_(
             ["auto_booked", "auto_book_skipped"])).order_by(Event.at.desc()).limit(8)).all()
         listings = {l.id: l for l in db.scalars(select(CoordListing).where(CoordListing.realtor_id == realtor.id))}
         db.commit()
-        return render(request, "rules.html", {"realtor": realtor, "csrf": csrf, "st": settings, "saved": saved,
+        return render(request, "rules.html", {"realtor": realtor, "csrf": csrf, "saved": saved,
                                               "overrides": overrides, "recent": recent, "listings": listings,
-                                              "rule": co.describe_rule(settings)})
+                                              **rctx})
 
     @app.post("/rules")
-    def rules_save(request: Request, ctx=Depends(current), csrf_token: str = Form(...),
-                   auto_book: str = Form(""), auto_book_max: str = Form(""), on_time_only: str = Form(""),
-                   preferred_only: str = Form(""), auto_send_requests: str = Form("")):
+    async def rules_save(request: Request, ctx=Depends(current)):
+        from real_agent.app.web_onboarding import save_rules
+
         realtor, _, db = ctx
-        check_csrf(request, csrf_token)
-        st = co.settings_for(db, realtor.id)
-        st.auto_book = bool(auto_book)
-        st.auto_book_max = _int(auto_book_max) or st.auto_book_max
-        st.on_time_only, st.preferred_only = bool(on_time_only), bool(preferred_only)
-        st.auto_send_requests = bool(auto_send_requests)
-        log_event(db, "rules_saved", f"realtor:{realtor.id}", realtor.id, None, auto_book=st.auto_book,
-                  cap=st.auto_book_max, on_time_only=st.on_time_only, preferred_only=st.preferred_only,
-                  auto_send_requests=st.auto_send_requests)
+        form = await request.form()
+        check_csrf(request, form.get("csrf_token", ""))
+        save_rules(db, realtor, form)
         db.commit()
         return RedirectResponse("/rules?saved=1", status_code=303)
 

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Setup: vendors · Real{% endblock %}
+{% block body %}
+{% include "_onboarding_head.html" %}
+<h1>Who do you send work to?</h1>
+<p class="muted" style="margin-top:-6px">The agent only contacts vendors on this list. Star the ones you trust most; they're asked first, and you can limit auto-booking to them.</p>
+{% if missing %}
+<div class="card small" style="border-color:var(--warn)"><b>No vendor yet for:</b> {% for k, label in missing %}<span class="pill warn">{{ label }}</span> {% endfor %}
+  <div class="muted" style="margin-top:4px">These trades are on your default checklist. Without a vendor, the agent can't ask anyone for a quote.</div></div>
+{% endif %}
+<div class="ob-grid">
+  <div>
+    <h2 style="margin-top:6px">Your vendors <span class="muted small" style="font-family:system-ui">{{ count }}</span></h2>
+    <form method="post" action="/onboarding/vendors" class="card" style="padding:2px 0">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      {% for trade, vs in by_trade.items() %}
+      <div class="vt">{{ trades.get(trade, trade) }}</div>
+      {% for v in vs %}
+      <div class="vrow2">
+        <button class="star {{ 'on' if v.preferred }}" name="action" value="prefer:{{ v.id }}" aria-label="{{ 'Unstar' if v.preferred else 'Star' }} {{ v.company or v.name }}" title="{{ 'Preferred: asked first' if v.preferred else 'Mark preferred' }}">★</button>
+        <div><b>{{ v.company or v.name }}</b><div class="tiny muted">{{ v.name }}{% if v.email %} · {{ v.email }}{% endif %}{% if v.phone %} · {{ v.phone|phone }}{% endif %} · {{ "texts" if v.prefers == "sms" else "email" }}</div></div>
+        <button class="btn link tiny" name="action" value="remove:{{ v.id }}">Remove</button>
+      </div>
+      {% endfor %}
+      {% else %}
+      <div class="vrow2 muted small" style="grid-template-columns:1fr">No vendors yet. Paste a list or add one on the right.</div>
+      {% endfor %}
+    </form>
+  </div>
+  <aside>
+    <form method="post" action="/onboarding/vendors" enctype="multipart/form-data" class="card">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="import">
+      <h3>Paste a list or upload a file</h3>
+      <p class="small muted" style="margin:0 0 6px">One vendor per line: name, company, trade, email, phone, preferred. A spreadsheet or contacts export (CSV) works too.</p>
+      <textarea name="paste" rows="6" style="min-height:130px;font-size:13.5px" placeholder="Luis Ortega, Ortega Painting, painter, luis@ortegapainting.com, 510-555-0123, yes&#10;Rosa Lima, Sparkle Cleaning, house cleaner, , 510-555-0144&#10;Megan Holt, Holt Staging, staging, megan@holtstaging.com"></textarea>
+      <label for="file" style="margin-top:8px">Or upload a CSV</label>
+      <input id="file" type="file" name="file" accept=".csv,.txt,text/csv">
+      <label class="check small"><input type="checkbox" name="prefers_text" value="1"> Text vendors who have a mobile number instead of emailing</label>
+      <button class="btn" style="width:100%">Import</button>
+    </form>
+    <details class="card">
+      <summary><b>Add one vendor</b></summary>
+      <form method="post" action="/onboarding/vendors" style="margin-top:6px">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="add">
+        <div class="grid2"><div><label for="vn">Name</label><input id="vn" name="name" required></div>
+          <div><label for="vc">Company</label><input id="vc" name="company"></div></div>
+        <label for="vt">Trade</label>
+        <select id="vt" name="trade">{% for k, label in trades.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+        <div class="grid2"><div><label for="ve">Email</label><input id="ve" name="email" type="email"></div>
+          <div><label for="vp">Mobile</label><input id="vp" name="phone" type="tel"></div></div>
+        <label for="vpref">Reach them by</label>
+        <select id="vpref" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select>
+        <label class="check"><input type="checkbox" name="preferred" value="1"> Preferred</label>
+        <button class="btn ghost" style="width:100%">Add vendor</button>
+      </form>
+    </details>
+  </aside>
+</div>
+<form method="post" action="/onboarding/vendors" class="ob-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <a class="btn ghost" href="/onboarding/profile">Back</a>
+  <button class="btn" name="action" value="next">Continue</button>
+  <a class="btn link" href="/onboarding/prep">Skip for now</a>
+</form>
+{% endblock %}

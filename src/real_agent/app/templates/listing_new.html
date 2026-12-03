@@ -2,6 +2,7 @@
 {% block title %}New listing · Real{% endblock %}
 {% block body %}
 <div class="crumbs"><a href="/listings">Listings</a> / New</div>
+{% if request.query_params.get('welcome') %}<div class="notice">Setup's done. Add your first listing: your usual items are pre-checked, so just adjust what's different about this house.</div>{% endif %}
 <p class="eyebrow">New listing</p>
 <h1>What are we getting ready?</h1>
 {% if error %}<div class="err">{{ error }}</div>{% endif %}

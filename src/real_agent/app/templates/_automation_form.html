@@ -1,0 +1,32 @@
+{# Approval rules + per-trade limits. Expects st, trade_caps, cap_trades, csrf. Wrap in a <form>. #}
+<div class="card rule">
+  <label class="switch"><input type="checkbox" name="auto_book" value="1" {{ 'checked' if st.auto_book }}><span class="knob"></span>
+    <span><b>Auto-book small quotes</b><span class="small muted">When a vendor's quote comes in at or under your limit, the agent books them and sends the confirmation and the "no thanks" notes without asking you.</span></span></label>
+  <div class="rule-sub">
+    <label for="cap">Limit per item</label>
+    <div class="money"><span>$</span><input id="cap" name="auto_book_max" inputmode="numeric" value="{{ st.auto_book_max }}"></div>
+    <div class="presets">{% for v in (250, 500, 800, 1000, 1500) %}<button type="button" class="btn ghost small" onclick="document.getElementById('cap').value={{ v }}">${{ "{:,}".format(v) }}</button>{% endfor %}</div>
+    <label class="check"><input type="checkbox" name="on_time_only" value="1" {{ 'checked' if st.on_time_only }}> Only if it keeps go-live on or before the date promised to the seller</label>
+    <label class="check"><input type="checkbox" name="preferred_only" value="1" {{ 'checked' if st.preferred_only }}> Only from vendors marked preferred</label>
+
+    <details class="tradecaps" {{ 'open' if trade_caps }}>
+      <summary><b>Different limits by trade</b> <span class="small muted">{% if trade_caps %}{{ trade_caps|length }} set{% else %}optional: e.g. $400 for cleaners, always ask for painters{% endif %}</span></summary>
+      <p class="small muted" style="margin:6px 0 10px">Leave a trade blank to use your limit above. "Always ask" means you pick every vendor for that trade.</p>
+      <div class="tc-grid">
+        {% for key, label in cap_trades %}{% set v = trade_caps.get(key) %}
+        <div class="tc-row">
+          <span class="small">{{ label }}</span>
+          <div class="money small-money"><span>$</span><input name="cap_{{ key }}" inputmode="numeric" value="{{ v if v else '' }}" placeholder="{{ st.auto_book_max }}" aria-label="Limit for {{ label }}"></div>
+          <label class="check tiny" style="margin:0"><input type="checkbox" name="ask_{{ key }}" value="1" {{ 'checked' if v == 0 }}> Always ask</label>
+        </div>
+        {% endfor %}
+      </div>
+    </details>
+    <p class="small muted" style="margin:10px 0 0">The first quote that fits gets booked. A listing can also set its own limit from its plan page, which takes priority.</p>
+  </div>
+</div>
+<div class="card rule">
+  <label class="switch"><input type="checkbox" name="auto_send_requests" value="1" {{ 'checked' if st.auto_send_requests }}><span class="knob"></span>
+    <span><b>Send quote requests right away</b><span class="small muted">When an item goes on a listing's checklist, the agent emails or texts your vendors without waiting for you to review each request.</span></span></label>
+</div>
+<div class="card small muted" style="background:var(--sunk)">Always waits for you, whatever you set here: updates to sellers, date changes that affect a booked vendor, cost summaries, a new price from a vendor who's already booked, and any vendor reply the agent isn't sure about.</div>

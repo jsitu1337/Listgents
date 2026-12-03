@@ -1,10 +1,11 @@
-{# Grouped prep-item checklist. Expects: groups, trades, have (trades with a vendor), tasks (dict key->task, may be empty) #}
+{# Grouped prep-item checklist. Expects: groups, trades, have (trades with a vendor), tasks (dict key->task, or None for
+   a new listing). Optional for new listings: defaults (set of pre-checked keys), default_notes (key -> text). #}
 <div class="cl-grid">
 {% for group, items in groups.items() %}
 <div class="card cl">
   <h3>{{ group }}</h3>
   {% for it in items %}{% set t = tasks.get(it.key) if tasks else None %}
-  {% set on = (t and t.status != 'skipped') if tasks else it.default %}
+  {% set on = (t and t.status != 'skipped') if tasks else ((it.key in defaults) if defaults is defined else it.default) %}
   {% set locked = t and t.status in ('booked','done') %}
   <div class="cl-row">
     <label class="check" style="margin:0">
@@ -16,7 +17,7 @@
       {% if t and t.status != 'skipped' %}<span class="pill {{ 'ok' if t.status in ('booked','done') }}">{{ t.status }}</span>{% endif %}
       {{ trades.get(it.trade, it.trade) }}{% if it.trade not in have %} · <span style="color:var(--warn)">no vendor yet</span>{% endif %}
     </span>
-    <input class="cl-note" name="note_{{ it.key }}" value="{{ (t.notes or '') if t else '' }}" placeholder="Details for the vendor (optional)" aria-label="Details for {{ it.title }}">
+    <input class="cl-note" name="note_{{ it.key }}" value="{{ (t.notes or '') if t else ((default_notes or {}).get(it.key, '') if default_notes is defined else '') }}" placeholder="Details for the vendor (optional)" aria-label="Details for {{ it.title }}">
   </div>
   {% endfor %}
 </div>

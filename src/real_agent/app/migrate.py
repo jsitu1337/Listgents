@@ -48,9 +48,16 @@ def upgrade(database: Database, url: str) -> str:
         tables = set(inspect(conn).get_table_names())
         cfg.attributes["connection"] = conn
         if "realtors" in tables and "alembic_version" not in tables:
-            # A database made by the old create_all(): adopt it at the baseline, then upgrade.
-            log.warning("Database has tables but no migration history; marking it as revision %s.", BASELINE)
-            command.stamp(cfg, BASELINE)
+            # A database made by create_all(): if it already matches the models, adopt it at head;
+            # otherwise it predates migrations, so adopt it at the baseline and upgrade from there.
+            from alembic.autogenerate import compare_metadata
+
+            from real_agent.app.db import Base
+
+            drift = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+            at = "head" if not drift else BASELINE
+            log.warning("Database has tables but no migration history; marking it as revision %s.", at)
+            command.stamp(cfg, at)
         command.upgrade(cfg, "head")
     rev = current(database)
     log.info("Database at revision %s", rev)

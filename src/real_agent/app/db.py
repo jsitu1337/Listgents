@@ -53,6 +53,7 @@ class Realtor(Base):
     signature: Mapped[str | None] = mapped_column(Text)
     ai_disclosure: Mapped[str | None] = mapped_column(Text)
     mode: Mapped[str] = mapped_column(String(16), default="draft_only")  # draft_only | auto_safe
+    onboarded_at: Mapped[datetime | None] = mapped_column(DateTime)  # finished first-run setup
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
     def profile(self) -> dict:
@@ -370,6 +371,12 @@ class CoordSettings(Base):
     on_time_only: Mapped[bool] = mapped_column(Boolean, default=True)  # never auto-book past the promised date
     preferred_only: Mapped[bool] = mapped_column(Boolean, default=False)
     auto_send_requests: Mapped[bool] = mapped_column(Boolean, default=False)
+    # {trade: dollars}; a trade missing here uses auto_book_max, 0 means always ask
+    trade_caps: Mapped[dict | None] = mapped_column(JSON)
+    # Checklist items pre-checked on a new listing (None = the catalog's defaults) and notes for each
+    default_items: Mapped[list | None] = mapped_column(JSON)
+    default_item_notes: Mapped[dict | None] = mapped_column(JSON)
+    days_to_live: Mapped[int | None] = mapped_column(Integer)  # default promise: signing to go-live
 
 
 def engine_options(url: str) -> dict:

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Setup: automations · Real{% endblock %}
+{% block body %}
+{% include "_onboarding_head.html" %}
+<h1>What can the agent do without asking?</h1>
+<p class="muted" style="margin-top:-6px">Start careful: you can loosen these once you've seen how the agent handles a few listings.</p>
+<form method="post" action="/onboarding/automations">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  {% include "_automation_form.html" %}
+  <div class="ob-actions">
+    <a class="btn ghost" href="/onboarding/prep">Back</a>
+    <button class="btn">Save and continue</button>
+  </div>
+</form>
+{% endblock %}

@@ -104,3 +104,17 @@ def test_postgres_full_app_flow():
     r = c.post("/listings/new", data={"csrf_token": tok, "address": "1 PG Way", "scope": ["paint"]},
                follow_redirects=False)
     assert r.status_code == 303 and c.get(r.headers["location"]).status_code == 200
+
+
+def test_pre_migration_database_is_upgraded_from_baseline(tmp_path):
+    """A database made by create_all() before migrations existed gets the later columns added."""
+    from alembic import command as cmd
+
+    database, url = _fresh(f"sqlite:///{tmp_path}/old.db")
+    cfg = migrate.alembic_config(url)
+    with database.engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        cmd.upgrade(cfg, migrate.BASELINE)
+        conn.execute(text("DROP TABLE alembic_version"))
+    assert migrate.upgrade(database, url) == migrate.head()
+    assert _drift(database) == []
