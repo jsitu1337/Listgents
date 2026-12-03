@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from real_agent.app import coordinator as co
-from real_agent.app.db import Action, CoordListing, CoordTask, Quote, Realtor, Vendor, now
+from real_agent.app.db import Action, CoordListing, CoordSettings, CoordTask, Quote, Realtor, Vendor, now
 
 VENDORS = [
     ("Marco Diaz", "Diaz Home Repair", "handyman", True, "email"),
@@ -32,6 +32,15 @@ VENDORS = [
     ("Olivia Park", "Openhouse Visuals", "photographer", False, "email"),
     ("Joe Mills", "Bay Signposts", "sign_installer", True, "email"),
     ("Kim Tran", "Tran Home Inspections", "inspector", True, "email"),
+    ("Hector Vega", "Bayside Termite", "pest_inspector", True, "email"),
+    ("Nina Cole", "Shoreline Plumbing", "plumber", True, "sms"),
+    ("Omar Reyes", "Brightline Electric", "electrician", True, "email"),
+    ("Grant Ellis", "Summit Roofing", "roofer", True, "email"),
+    ("Lena Wu", "Plank & Co. Floors", "flooring", True, "email"),
+    ("Dev Malik", "Haul Easy", "junk_removal", True, "sms"),
+    ("Carla Diaz", "ClearView Windows", "window_washer", True, "sms"),
+    ("Ben Ortiz", "FreshStep Carpet Care", "carpet_cleaner", True, "email"),
+    ("Tyler Brooks", "PowerBright Wash", "pressure_washer", True, "sms"),
 ]
 
 
@@ -73,17 +82,23 @@ def seed_listings(db: Session, realtor: Realtor, today: date | None = None) -> N
     today = today or date.today()
     d = lambda n: today + timedelta(days=n)  # noqa: E731
     V = _vendors(db, realtor)
+    db.add(CoordSettings(realtor_id=realtor.id, auto_book=True, auto_book_max=800, on_time_only=True,
+                         preferred_only=False, auto_send_requests=False))
 
     # 1418 Pacific Ave: mid-prep, decisions waiting
     pac = co.create_listing(
         db, realtor, address="1418 Pacific Ave", city="Alameda", seller_name="David and Priya Chen",
         seller_email="chens@example.com", seller_phone="+15105550102", list_price=1_349_000, beds=3, baths="2",
         sqft=1720, prep_start=d(-7), target_live=d(12), stage="prep", today=today, draft_requests=False,
-        scope={"inspection", "repairs", "paint", "landscaping", "staging"},
+        scope={"inspection", "pest", "repairs", "paint", "landscaping", "staging"},
+        notes={"paint": "Living room, dining room and hallway. Sellers like a warm white.",
+               "repairs": "Sticky back door, two loose cabinet hinges, cracked outlet cover in the kitchen."},
         access_notes="Lockbox on side gate, code from Alex. Sellers home after 5pm; one friendly dog.")
     t = _tasks(db, pac)
     t["walkthrough"].status = "done"
     _book(t["inspection"], V["Tran Home Inspections"], d(-6), 575, done=True)
+    _book(t["pest"], V["Bayside Termite"], d(-6), 275, done=True)
+    t["inspection"].final_cost, t["pest"].final_cost = 575, 275
     t["declutter"].status = "done"
     _book(t["repairs"], V["Diaz Home Repair"], d(-1), 1150)
     _book(t["landscaping"], V["Greenline Yards"], d(2), 780)
@@ -125,19 +140,25 @@ def seed_listings(db: Session, realtor: Realtor, today: date | None = None) -> N
     co.create_listing(
         db, realtor, address="915 Lincoln Ave", city="San Leandro", seller_name="Ray and Ellen Brooks",
         seller_email="brooks@example.com", list_price=1_049_000, beds=4, baths="2.5", sqft=2050,
-        prep_start=d(2), target_live=d(30), stage="signed", today=today, scope={"landscaping", "staging"})
+        prep_start=d(2), target_live=d(30), stage="signed", today=today,
+        scope={"pest", "landscaping", "staging", "windows", "carpet_clean"},
+        notes={"carpet_clean": "Three bedrooms upstairs.", "landscaping": "Back yard is overgrown; front is fine."})
 
     # 2207 Central Ave: live
     cen = co.create_listing(
         db, realtor, address="2207 Central Ave", city="Alameda", seller_name="Linda Park",
         seller_email="linda.park@example.com", list_price=1_125_000, beds=3, baths="1.5", sqft=1490,
-        prep_start=d(-30), target_live=d(-11), stage="live", today=today, draft_requests=False, scope={"staging"})
+        prep_start=d(-30), target_live=d(-11), stage="live", today=today, draft_requests=False,
+        scope={"pest", "repairs", "junk", "staging"})
     t = _tasks(db, cen)
     for k in t:
         t[k].status = "done"
-    _book(t["clean"], V["Sparkle Move-Out Cleaning"], d(-24), 520, done=True)
-    _book(t["staging"], V["Nest Staging"], d(-22), 3900, done=True)
-    _book(t["photos"], V["Bay Lens Media"], d(-20), 650, done=True)
-    _book(t["sign"], V["Bay Signposts"], d(-19), 135, done=True)
+    for key, company, day, booked, final in [
+            ("pest", "Bayside Termite", -29, 250, 250), ("repairs", "Diaz Home Repair", -28, 900, 1040),
+            ("junk", "Haul Easy", -24, 450, 450), ("clean", "Sparkle Move-Out Cleaning", -23, 520, 560),
+            ("staging", "Nest Staging", -22, 3900, 3900), ("photos", "Bay Lens Media", -20, 650, 650),
+            ("sign", "Bay Signposts", -19, 135, 135)]:
+        _book(t[key], V[company], d(day), booked, done=True)
+        t[key].final_cost = final
     t["live"].start, t["live"].pinned = d(-12), True
     db.flush()

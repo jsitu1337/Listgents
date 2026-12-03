@@ -10,6 +10,7 @@
   <a class="btn" href="/listings/new">+ New listing</a>
 </div>
 
+<p class="small muted" style="margin:-8px 0 14px">Auto-book: {{ rule }} <a href="/rules">Change</a></p>
 <div class="stats">
   <div class="stat"><span>In prep</span><b>{{ stats.in_prep }}</b></div>
   <div class="stat {{ 'bad' if stats.at_risk }}"><span>At risk of slipping</span><b>{{ stats.at_risk }}</b></div>
@@ -43,6 +44,7 @@
       {% if l.target_live %}<span class="muted">Promised {{ l.target_live.strftime('%b %-d') }}</span>{% endif %}
     </div>
     <div class="bar"><i style="width:{{ s.progress }}%"></i></div>
+    {% if i.c.rows %}<div class="small muted" style="margin-top:8px">Prep spend: <b style="color:var(--ink)">${{ "{:,}".format(i.c.committed) }}</b> {{ "total" if i.c.complete else "committed" }}{% if i.c.open_low %} · ${{ "{:,}".format(i.c.open_low) }}+ in quotes{% endif %}</div>{% endif %}
     <div class="next small">
       {% if i.next and l.stage != 'live' %}<span class="muted">Next:</span> {{ i.next.task.title }} <span class="muted">· {{ i.next.start.strftime('%a %b %-d') }}</span>{% else %}<span class="muted">Nothing left to coordinate.</span>{% endif %}
       {% if i.pending %}<span class="count" title="Messages waiting for you" style="margin-left:auto">{{ i.pending }}</span>{% endif %}

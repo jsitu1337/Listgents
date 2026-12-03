@@ -26,9 +26,27 @@
   <div><span>Projected go-live</span><b>{{ s.projected_live.strftime('%a %b %-d') if s.projected_live else "—" }}</b></div>
   <div class="reserve"><span>Reserve</span><b>{% if s.reserve_days is none %}—{% elif s.reserve_days < 0 %}{{ -s.reserve_days }} days late{% else %}{{ s.reserve_days }} day{{ 's' if s.reserve_days != 1 }}{% endif %}</b></div>
   <div><span>Tasks done</span><b>{{ s.done }} / {{ s.total }}</b></div>
-  <div><span>Booked spend</span><b>${{ "{:,}".format(spent) }}</b></div>
+  <div><span>Committed spend</span><b>${{ "{:,}".format(cs.committed) }}</b></div>
 </div>
 {% if h == 'late' %}<p class="small" style="color:var(--late);margin:-4px 0 0">The plan currently lands after the date you gave the seller. Move a task earlier, book a faster vendor, or send the seller update below.</p>{% endif %}
+
+<details class="rulebar">
+  <summary><span class="pill {{ 'ok' if cap else '' }}">Auto-book {{ "on" if cap else "off" }}</span> <span class="small">{% if cap %}Quotes up to <b>${{ "{:,}".format(cap) }}</b> are booked for you{% if settings.on_time_only %} if they keep go-live on time{% endif %}.{% else %}Every booking on this listing waits for you.{% endif %}{% if l.auto_cap is not none %} <span class="muted">(this listing's own limit)</span>{% endif %}</span> <span class="small muted" style="margin-left:auto">Change</span></summary>
+  <form method="post" action="/listings/{{ l.id }}/cap" class="row" style="padding:4px 16px 14px">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label class="check" style="margin:0"><input type="radio" name="mode" value="default" {{ 'checked' if l.auto_cap is none }}> Use my rule{% if settings.auto_book %} (${{ "{:,}".format(settings.auto_book_max) }}){% else %} (off){% endif %}</label>
+    <label class="check" style="margin:0"><input type="radio" name="mode" value="custom" {{ 'checked' if l.auto_cap }}> This listing: $<input name="cap" inputmode="numeric" style="width:100px" value="{{ l.auto_cap or '' }}"></label>
+    <label class="check" style="margin:0"><input type="radio" name="mode" value="off" {{ 'checked' if l.auto_cap == 0 }}> Off for this listing</label>
+    <button class="btn small">Save</button>
+    <a class="small muted" href="/rules">All approval rules</a>
+  </form>
+</details>
+{% if (cs.complete or l.stage in ('live','in_escrow','closed')) and cs.rows %}
+<div class="spread" style="margin-top:22px"><h2 style="margin:0">Prep cost summary</h2>
+  <div class="row"><a class="btn ghost small" href="/listings/{{ l.id }}/costs.csv">Download CSV</a>
+  <form method="post" action="/listings/{{ l.id }}/costs/draft"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn small">Draft summary for {{ (l.seller_name or "seller").split()[0] }}</button></form></div></div>
+{% with states=cost_states %}{% include "_costs.html" %}{% endwith %}
+{% endif %}
 
 {% if actions %}
 <h2>Needs you <span class="count" style="vertical-align:3px">{{ actions|length }}</span></h2>
@@ -50,7 +68,7 @@
 </div>
 {% endif %}
 
-<h2>Plan</h2>
+<div class="spread" style="margin-top:28px;margin-bottom:10px"><h2 style="margin:0">Plan</h2><a class="btn ghost small" href="/listings/{{ l.id }}/checklist">Edit checklist</a></div>
 <div class="card gantt">
   <div class="g-head">
     <div class="g-label"></div>
@@ -84,6 +102,16 @@
     <span><span class="dot todo"></span>Not started</span>
   </div>
 </div>
+
+{% if not (cs.complete or l.stage in ('live','in_escrow','closed')) and cs.rows %}
+<div class="spread" style="margin-top:28px;margin-bottom:10px"><h2 style="margin:0">Costs so far</h2><a class="btn ghost small" href="/listings/{{ l.id }}/costs">Full breakdown</a></div>
+<a class="card item costmini" href="/listings/{{ l.id }}/costs">
+  <div><span>Committed</span><b>${{ "{:,}".format(cs.committed) }}</b></div>
+  <div><span>Quotes not booked</span><b>{% if cs.open_low %}${{ "{:,}".format(cs.open_low) }}{% if cs.open_high != cs.open_low %}–${{ "{:,}".format(cs.open_high) }}{% endif %}{% else %}—{% endif %}</b></div>
+  <div><span>Items without a price</span><b>{{ cs.unpriced }}</b></div>
+  <div><span>Booked items</span><b>{{ cs.rows|selectattr('state','in',['booked','done'])|list|length }} of {{ cs.rows|length }}</b></div>
+</a>
+{% endif %}
 
 <div class="grid2">
   <div>

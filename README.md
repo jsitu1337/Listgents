@@ -103,10 +103,18 @@ coordinator drafts every vendor and seller message; the realtor sends or edits e
 | `/listings/{id}/t/{task}` | Quotes side by side with their effect on the schedule, book one, ask more vendors, move the date |
 | `/actions` | "Needs you": every drafted quote request, booking, decline, reschedule and seller update, grouped by listing |
 | `/vendors` | The realtor's bench by trade; preferred vendors are asked first |
+| `/rules` | Approval rules: auto-book quotes at or under a dollar limit (optionally only if go-live stays on time, only preferred vendors), and send quote requests without review |
+| `/listings/{id}/checklist` | What this house needs: 18 optional items in 6 groups (inspections, repairs, paint and floors, cleaning, outside, staging and media), each with details sent to vendors |
+| `/listings/{id}/costs` | Per-item cost summary (quotes, booked, final invoice), totals, CSV download, and a drafted summary email to the seller |
 
 Booking a vendor whose earliest date is late, or moving a task, pushes everything that depends on it;
 booked vendors downstream get a drafted reschedule note and the seller gets a drafted update if
-go-live moves. In dev mode each task page has **Dev: simulate vendor replies**.
+go-live moves. In dev mode each task page has **Dev: simulate vendor replies**, which also runs the
+auto-book rule on each reply.
+
+Auto-booking sends only the booking and the declines that go with it. Seller updates, reschedules
+and cost summaries always wait for the realtor. Each listing can override the limit (or turn it
+off) from its plan page.
 
 Code: `app/coordinator.py` (plan template, schedule, drafting), `app/web_listings.py` (routes),
 `app/seed_listings.py` (four demo listings in different states), `tests/test_listings.py`.
@@ -125,5 +133,5 @@ real-agent serve | worker | initdb | seed
 ## Tests
 
 ```bash
-pytest     # 53 tests, no network, no keys
+pytest     # 64 tests, no network, no keys
 ```

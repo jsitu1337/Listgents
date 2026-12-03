@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Approval rules · Real{% endblock %}
+{% block body %}
+{% if saved %}<div class="notice">Rules saved.</div>{% endif %}
+<p class="eyebrow">Approval rules</p>
+<h1>What the agent can do without asking</h1>
+<p class="muted" style="margin-top:-6px">Everything else waits for you in Needs you. Seller updates, reschedules and cost summaries always wait for you.</p>
+<form method="post" action="/rules">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <div class="card rule">
+    <label class="switch"><input type="checkbox" name="auto_book" value="1" {{ 'checked' if st.auto_book }}><span class="knob"></span>
+      <span><b>Auto-book small quotes</b><span class="small muted">When a vendor's quote comes in at or under your limit, book them and send the confirmation and declines without asking.</span></span></label>
+    <div class="rule-sub">
+      <label for="cap">Limit per item</label>
+      <div class="money"><span>$</span><input id="cap" name="auto_book_max" inputmode="numeric" value="{{ st.auto_book_max }}"></div>
+      <div class="presets">{% for v in (250, 500, 800, 1000, 1500) %}<button type="button" class="btn ghost small" onclick="document.getElementById('cap').value={{ v }}">${{ "{:,}".format(v) }}</button>{% endfor %}</div>
+      <label class="check"><input type="checkbox" name="on_time_only" value="1" {{ 'checked' if st.on_time_only }}> Only if it keeps go-live on or before the date promised to the seller</label>
+      <label class="check"><input type="checkbox" name="preferred_only" value="1" {{ 'checked' if st.preferred_only }}> Only from vendors marked preferred</label>
+      <p class="small muted" style="margin:6px 0 0">The first quote that fits gets booked. Each listing can raise, lower or turn off the limit from its plan page.</p>
+    </div>
+  </div>
+  <div class="card rule">
+    <label class="switch"><input type="checkbox" name="auto_send_requests" value="1" {{ 'checked' if st.auto_send_requests }}><span class="knob"></span>
+      <span><b>Send quote requests right away</b><span class="small muted">When an item goes on a checklist, the agent emails or texts your vendors without waiting for you to review each request.</span></span></label>
+  </div>
+  <button class="btn">Save rules</button>
+  <span class="small muted" style="margin-left:10px">Now: {{ rule }}</span>
+</form>
+
+{% if overrides %}
+<h2>Listings with their own limit</h2>
+<div class="card small">
+  {% for l in overrides %}<div class="spread" style="padding:3px 0"><a href="/listings/{{ l.id }}">{{ l.address }}</a><span>{{ "Off" if l.auto_cap == 0 else "$" ~ "{:,}".format(l.auto_cap) }}</span></div>{% endfor %}
+</div>
+{% endif %}
+
+<h2>What the rule did lately</h2>
+<div class="card small">
+  {% for e in recent %}{% set l = listings.get(e.detail.listing_id) %}
+  <div class="spread" style="padding:4px 0;align-items:flex-start;gap:4px 14px">
+    <span><span class="pill {{ 'ok' if e.kind == 'auto_booked' else '' }}">{{ "Booked" if e.kind == 'auto_booked' else "Left for you" }}</span>
+      {{ (e.detail.task or '')|label }}{% if l %} · {{ l.address }}{% endif %}
+      {% if e.kind == 'auto_booked' %}<span class="muted"> · ${{ "{:,}".format(e.detail.amount) }}</span>{% else %}<div class="tiny muted" style="margin-top:2px">{{ e.detail.reason }}</div>{% endif %}</span>
+    <span class="tiny muted">{{ e.at|ago }}</span>
+  </div>
+  {% else %}<span class="muted">Nothing yet. Decisions show up here as quotes come in.</span>{% endfor %}
+</div>
+{% endblock %}

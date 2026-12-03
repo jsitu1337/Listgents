@@ -1,13 +1,16 @@
-"""The listing coordinator: plans prep work, keeps the schedule, and drafts every vendor and
-seller message for the realtor to approve.
+"""The listing coordinator: plans prep work, keeps the schedule, gets quotes, books vendors
+(by hand or under the realtor's approval rules), and keeps the cost summary.
 
 The schedule is a small dependency graph. Each task starts once everything it depends on is
-finished (or on the date a vendor booked, if that is later). The listing's projected go-live is
-the start of the "live" task; reserve days are how many days of slack remain before the date
-promised to the seller (negative means late).
+finished (or on the date a vendor booked, if that is later). Dependencies name catalog keys; a
+dependency that isn't on this listing's checklist is ignored, so items can be added or taken off
+at any time. The listing's projected go-live is the start of the "live" task; reserve days are
+the slack left before the date promised to the seller (negative means late).
 
-Nothing here sends anything. Messages become `Action` rows with status "pending"; only
-`approve_action` hands one to the outbox.
+Messages become `Action` rows with status "pending"; `approve_action` hands one to the outbox.
+The only things sent without a click are what the realtor's rules allow: quote requests (if
+turned on) and, when a quote fits the auto-book rule, the booking and the declines that go
+with it. Seller updates and reschedules always wait for the realtor.
 """
 
 from __future__ import annotations
@@ -20,62 +23,145 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from real_agent.app.db import (
-    Action, CoordListing, CoordTask, Quote, Realtor, Vendor, log_event, now,
+    Action, CoordListing, CoordSettings, CoordTask, Quote, Realtor, Vendor, log_event, now,
 )
 from real_agent.app.senders import Outgoing
 
 TRADES = {
+    "inspector": "Home inspector",
+    "pest_inspector": "Pest inspector",
+    "roofer": "Roofer",
+    "plumber": "Plumber",
+    "electrician": "Electrician",
     "handyman": "Handyman",
     "painter": "Painter",
+    "flooring": "Flooring installer",
     "landscaper": "Landscaper",
+    "pressure_washer": "Pressure washer",
+    "junk_removal": "Junk hauler",
+    "window_washer": "Window washer",
+    "carpet_cleaner": "Carpet cleaner",
     "cleaner": "Cleaner",
     "stager": "Stager",
     "photographer": "Photographer",
     "sign_installer": "Sign installer",
-    "inspector": "Inspector",
 }
 
-# key, title, trade, phase, duration, depends_on, scope flag (None = always included)
-TEMPLATE: list[tuple] = [
-    ("walkthrough", "Prep walkthrough with seller", None, "prep", 1, [], None),
-    ("inspection", "Pre-listing inspection", "inspector", "prep", 1, ["walkthrough"], "inspection"),
-    ("declutter", "Seller declutters and packs", None, "prep", 5, ["walkthrough"], None),
-    ("repairs", "Handyman punch list", "handyman", "prep", 3, ["walkthrough", "inspection"], "repairs"),
-    ("paint", "Interior paint touch-up", "painter", "prep", 4, ["repairs"], "paint"),
-    ("landscaping", "Yard cleanup and fresh mulch", "landscaper", "prep", 2, ["walkthrough"], "landscaping"),
-    ("clean", "Deep clean", "cleaner", "prep", 1, ["declutter", "repairs", "paint"], None),
-    ("staging", "Staging install", "stager", "media", 1, ["clean"], "staging"),
-    ("photos", "Photos, video and floor plan", "photographer", "media", 1, ["clean", "staging", "landscaping"], None),
-    ("sign", "Sign post and lockbox", "sign_installer", "launch", 1, ["clean"], None),
-    ("copy", "Listing copy and MLS input", None, "launch", 2, ["photos"], None),
-    ("live", "Go live on MLS", None, "launch", 1, ["copy", "sign"], None),
+
+@dataclass(frozen=True)
+class Item:
+    key: str
+    title: str
+    trade: str | None  # None = done by the realtor's team
+    group: str  # "core" items are on every listing
+    days: int
+    deps: tuple[str, ...]
+    scope: str = ""  # what the vendor is asked to quote
+    default: bool = False  # pre-checked on the new-listing checklist
+    phase: str = "prep"
+
+
+CATALOG: list[Item] = [
+    Item("walkthrough", "Prep walkthrough with seller", None, "core", 1, ()),
+    Item("declutter", "Seller declutters and packs", None, "core", 5, ("walkthrough",)),
+    Item("inspection", "Pre-listing home inspection", "inspector", "Inspections", 1, ("walkthrough",),
+         "a pre-listing home inspection with a written report", True),
+    Item("pest", "Termite and pest inspection", "pest_inspector", "Inspections", 1, ("walkthrough",),
+         "a termite and pest inspection with a written report and priced repair items", True),
+    Item("roof_insp", "Roof inspection", "roofer", "Inspections", 1, ("walkthrough",),
+         "a roof inspection, with a certification if it passes"),
+    Item("sewer", "Sewer lateral inspection", "plumber", "Inspections", 1, ("walkthrough",),
+         "a sewer lateral video inspection, plus the compliance certificate if the city requires one"),
+    Item("repairs", "Handyman punch list", "handyman", "Repairs", 3, ("walkthrough", "inspection", "pest"),
+         "a handyman punch list from our walkthrough (doors, fixtures, caulk, small drywall patches)", True),
+    Item("plumbing", "Plumbing repairs", "plumber", "Repairs", 2, ("inspection", "sewer"),
+         "plumbing repairs from the inspection report"),
+    Item("electrical", "Electrical repairs", "electrician", "Repairs", 2, ("inspection",),
+         "electrical repairs from the inspection report"),
+    Item("roof_repair", "Roof repairs", "roofer", "Repairs", 3, ("roof_insp",),
+         "roof repairs from the roof inspection"),
+    Item("paint", "Interior paint", "painter", "Paint and floors", 4, ("repairs", "plumbing", "electrical"),
+         "interior paint touch-up in the main living areas, neutral colors", True),
+    Item("ext_paint", "Exterior paint touch-up", "painter", "Paint and floors", 4, ("repairs", "roof_repair"),
+         "exterior paint touch-up on the front of the house and trim"),
+    Item("floors", "Flooring repair or replacement", "flooring", "Paint and floors", 3, ("paint",),
+         "flooring repair or replacement"),
+    Item("junk", "Junk haul-away", "junk_removal", "Cleaning", 1, ("declutter",),
+         "hauling away furniture and debris the sellers are leaving behind"),
+    Item("carpet_clean", "Carpet cleaning", "carpet_cleaner", "Cleaning", 1, ("paint", "floors"),
+         "steam cleaning the carpets"),
+    Item("windows", "Window washing", "window_washer", "Cleaning", 1, ("paint", "ext_paint", "power_wash"),
+         "washing all windows inside and out, plus screens"),
+    Item("landscaping", "Yard cleanup and fresh mulch", "landscaper", "Outside", 2, ("walkthrough",),
+         "front and back yard cleanup, trimming, and fresh mulch in the beds", True),
+    Item("power_wash", "Pressure washing", "pressure_washer", "Outside", 1, ("ext_paint", "landscaping"),
+         "pressure washing the driveway, walkways and front steps"),
+    Item("clean", "Deep clean", "cleaner", "core", 1,
+         ("declutter", "junk", "repairs", "plumbing", "electrical", "paint", "floors", "carpet_clean", "windows"),
+         "a move-out level deep clean of the whole home before photos"),
+    Item("staging", "Staging install", "stager", "Staging and media", 1, ("clean",),
+         "staging the main living areas and primary bedroom", True, "media"),
+    Item("photos", "Photos, video and floor plan", "photographer", "core", 1,
+         ("clean", "staging", "landscaping", "power_wash", "windows"),
+         "listing photos, a short walkthrough video, and a floor plan", phase="media"),
+    Item("tour3d", "3D tour", "photographer", "Staging and media", 1, ("clean", "staging"),
+         "a 3D walkthrough tour of the home", phase="media"),
+    Item("sign", "Sign post and lockbox", "sign_installer", "core", 1, ("clean",),
+         "installing a sign post and a lockbox", phase="launch"),
+    Item("copy", "Listing copy and MLS input", None, "core", 2, ("photos", "tour3d"), phase="launch"),
+    Item("live", "Go live on MLS", None, "core", 1, ("copy", "sign"), phase="launch"),
 ]
-SCOPE_OPTIONS = {
-    "inspection": "Pre-listing inspection",
-    "repairs": "Repairs / punch list",
-    "paint": "Paint touch-up",
-    "landscaping": "Yard cleanup",
-    "staging": "Staging",
-}
-SCOPES = {
-    "inspection": "a pre-listing home inspection with written report",
-    "repairs": "a handyman punch list from our walkthrough (doors, fixtures, caulk, small drywall patches)",
-    "paint": "interior paint touch-up in the main living areas, neutral colors",
-    "landscaping": "front and back yard cleanup, trimming, and fresh mulch in the beds",
-    "clean": "a move-out level deep clean of the whole home before photos",
-    "staging": "staging the main living areas and primary bedroom",
-    "photos": "listing photos, a short walkthrough video, and a floor plan",
-    "sign": "installing a sign post and a lockbox",
-}
-PRICE_RANGE = {  # for the dev simulator only
-    "handyman": (650, 1400), "painter": (1800, 4200), "landscaper": (450, 1200), "cleaner": (380, 750),
-    "stager": (2800, 5500), "photographer": (395, 850), "sign_installer": (95, 175), "inspector": (450, 700),
+ITEMS = {i.key: i for i in CATALOG}
+ORDER = {i.key: n for n, i in enumerate(CATALOG)}
+OPTIONAL = [i for i in CATALOG if i.group != "core"]
+GROUPS: dict[str, list[Item]] = {}
+for _i in OPTIONAL:
+    GROUPS.setdefault(_i.group, []).append(_i)
+SCOPE_OPTIONS = {i.key: i.title for i in OPTIONAL}
+PRICE_RANGE = {  # for the dev simulator only, never shown as an estimate
+    "inspector": (450, 700), "pest_inspector": (150, 350), "roofer": (250, 2500), "plumber": (300, 1800),
+    "electrician": (300, 1500), "handyman": (650, 1400), "painter": (1800, 4200), "flooring": (1200, 4500),
+    "landscaper": (450, 1200), "pressure_washer": (200, 450), "junk_removal": (300, 900),
+    "window_washer": (200, 450), "carpet_cleaner": (150, 400), "cleaner": (380, 750),
+    "stager": (2800, 5500), "photographer": (395, 850), "sign_installer": (95, 175),
 }
 MAX_VENDORS_PER_REQUEST = 3
 
 
 class CoordError(Exception):
     pass
+
+
+# --- rules -----------------------------------------------------------------------
+
+def settings_for(db: Session, realtor_id: str) -> CoordSettings:
+    s = db.get(CoordSettings, realtor_id)
+    if s is None:
+        s = CoordSettings(realtor_id=realtor_id, auto_book=False, auto_book_max=500, on_time_only=True,
+                          preferred_only=False, auto_send_requests=False)
+        db.add(s)
+        db.flush()
+    return s
+
+
+def cap_for(settings: CoordSettings, listing: CoordListing) -> int | None:
+    """The auto-book limit for this listing, or None when auto-booking is off for it."""
+    if not settings.auto_book:
+        return None
+    cap = listing.auto_cap if listing.auto_cap is not None else settings.auto_book_max
+    return cap if cap and cap > 0 else None
+
+
+def describe_rule(settings: CoordSettings, listing: CoordListing | None = None) -> str:
+    cap = cap_for(settings, listing) if listing else (settings.auto_book_max if settings.auto_book else None)
+    if not cap:
+        return "Off: every booking waits for you."
+    parts = [f"quotes up to ${cap:,}"]
+    if settings.preferred_only:
+        parts.append("from preferred vendors")
+    if settings.on_time_only:
+        parts.append("that keep go-live on or before the promised date")
+    return "On: books " + " ".join(parts) + "."
 
 
 # --- schedule ------------------------------------------------------------------
@@ -85,7 +171,7 @@ class TaskView:
     task: CoordTask
     start: date
     end: date  # inclusive last day
-    conflict: str | None = None  # e.g. vendor booked before a dependency finishes
+    conflict: str | None = None
 
     @property
     def days(self) -> int:
@@ -119,6 +205,11 @@ class Schedule:
         return round(100 * self.done / self.total) if self.total else 0
 
 
+def active_tasks(db: Session, listing_id: str) -> list[CoordTask]:
+    return list(db.scalars(select(CoordTask).where(CoordTask.listing_id == listing_id,
+                                                   CoordTask.status != "skipped")))
+
+
 def _order(tasks: list[CoordTask]) -> list[CoordTask]:
     by_key = {t.key: t for t in tasks}
     out, seen = [], set()
@@ -141,10 +232,10 @@ def _order(tasks: list[CoordTask]) -> list[CoordTask]:
 
 def compute(db: Session, listing: CoordListing, today: date | None = None) -> Schedule:
     today = today or date.today()
-    tasks = db.scalars(select(CoordTask).where(CoordTask.listing_id == listing.id)).all()
+    tasks = active_tasks(db, listing.id)
     base = listing.prep_start or today
     views: dict[str, TaskView] = {}
-    for t in _order(list(tasks)):
+    for t in _order(tasks):
         ready = base
         for d in t.depends_on or []:
             if d in views:
@@ -152,7 +243,7 @@ def compute(db: Session, listing: CoordListing, today: date | None = None) -> Sc
         conflict = None
         if t.pinned and t.start:
             start = t.start
-            if start < ready:
+            if start < ready and t.status != "done":
                 conflict = f"Booked for {start:%b %-d}, but the work before it runs until {ready - timedelta(days=1):%b %-d}."
         else:
             start = ready
@@ -221,12 +312,18 @@ def _window(s: Schedule, task: CoordTask) -> str:
     return f"between {v.start:%a %b %-d} and {v.end + timedelta(days=3):%a %b %-d}"
 
 
+def scope_text(task: CoordTask) -> str:
+    item = ITEMS.get(task.key)
+    return item.scope if item and item.scope else task.title.lower()
+
+
 def draft_quote_requests(db: Session, realtor: Realtor, task: CoordTask, today: date | None = None,
-                         vendor_ids: list[str] | None = None) -> list[Action]:
+                         vendor_ids: list[str] | None = None, svc=None) -> list[Action]:
     if not task.trade:
         raise CoordError("This task is done by your team, so there's no vendor to ask.")
     listing = db.get(CoordListing, task.listing_id)
-    already = {q.vendor_id for q in db.scalars(select(Quote).where(Quote.task_id == task.id))}
+    already = {q.vendor_id for q in db.scalars(select(Quote).where(Quote.task_id == task.id,
+                                                                   Quote.status != "withdrawn"))}
     stmt = select(Vendor).where(Vendor.realtor_id == realtor.id, Vendor.trade == task.trade)
     vendors = [v for v in db.scalars(stmt).all() if v.id not in already]
     if vendor_ids is not None:
@@ -236,16 +333,16 @@ def draft_quote_requests(db: Session, realtor: Realtor, task: CoordTask, today: 
     if not vendors:
         raise CoordError(f"No {TRADES.get(task.trade, task.trade).lower()} on your vendor list yet. Add one first.")
     s = compute(db, listing, today)
-    scope = SCOPES.get(task.key, task.title.lower())
     actions = []
     for v in vendors:
         q = Quote(realtor_id=realtor.id, task_id=task.id, vendor_id=v.id, status="draft")
         db.add(q)
         db.flush()
+        details = f"Details: {task.notes.strip()}\n\n" if task.notes and task.notes.strip() else ""
+        access = f"Access: {listing.access_notes}\n\n" if listing.access_notes else ""
         body = (f"Hi {_first(v.name)},\n\nI'm getting {listing.address} ready to list and would love a quote "
-                f"for {scope}. We're hoping to have it done {_window(s, task)}.\n\n"
-                f"Could you send a price and your earliest available date? "
-                f"{('Access: ' + listing.access_notes + chr(10) + chr(10)) if listing.access_notes else ''}"
+                f"for {scope_text(task)}. We're hoping to have it done {_window(s, task)}.\n\n{details}"
+                f"Could you send a price and your earliest available date? {access}"
                 f"Thanks!\n\n{_sign(realtor)}")
         actions.append(_add_action(
             db, realtor, listing, "quote_request", body, task=task, vendor=v, quote=q,
@@ -253,6 +350,10 @@ def draft_quote_requests(db: Session, realtor: Realtor, task: CoordTask, today: 
             why=f"Ask {v.company or v.name} for a price and date on {task.title.lower()}."))
     log_event(db, "quote_requests_drafted", "system", realtor.id, None, listing_id=listing.id,
               task=task.key, vendors=[v.id for v in vendors])
+    if svc is not None and settings_for(db, realtor.id).auto_send_requests:
+        for a in actions:
+            if a.to:
+                approve_action(db, svc, realtor, a, auto=True)
     return actions
 
 
@@ -277,7 +378,7 @@ def _cascade(db: Session, realtor: Realtor, listing: CoordListing, before: dict[
              today: date | None, reason: str, skip: str | None = None) -> list[Action]:
     """After a change, move booked work that now overlaps a dependency and draft the notices."""
     actions: list[Action] = []
-    for _ in range(len(before) + 1):  # each pass fixes one layer of the graph
+    for _ in range(len(before) + 1):
         s = compute(db, listing, today)
         moved = False
         for v in s.tasks:
@@ -311,6 +412,8 @@ def accept_quote(db: Session, realtor: Realtor, quote: Quote, today: date | None
     if quote.status != "received":
         raise CoordError("Only a quote the vendor has replied to can be accepted.")
     task = db.get(CoordTask, quote.task_id)
+    if task.status in ("booked", "done"):
+        raise CoordError("This task is already booked.")
     listing = db.get(CoordListing, task.listing_id)
     before = _snapshot(db, listing, today)
     s = compute(db, listing, today)
@@ -321,16 +424,16 @@ def accept_quote(db: Session, realtor: Realtor, quote: Quote, today: date | None
     task.start, task.pinned = max(planned, quote.earliest or planned), True
     if quote.duration_days:
         task.duration_days = quote.duration_days
+    access = f"Access: {listing.access_notes}\n\n" if listing.access_notes else ""
     actions = [_add_action(
         db, realtor, listing, "booking",
         f"Hi {_first(vendor.name)},\n\nThanks for the quote. Let's book it: {task.title.lower()} at "
         f"{listing.address} starting {task.start:%A, %B %-d}"
-        f"{', for $' + format(quote.amount, ',') if quote.amount else ''}.\n\n"
-        f"{('Access: ' + listing.access_notes + chr(10) + chr(10)) if listing.access_notes else ''}"
+        f"{', for $' + format(quote.amount, ',') if quote.amount else ''}.\n\n{access}"
         f"I'll check in the day before.\n\n{_sign(realtor)}",
         task=task, vendor=vendor, quote=quote, subject=f"Booked: {task.title} at {listing.address}",
         why=f"Confirm {vendor.company or vendor.name} for {task.start:%b %-d}.")]
-    for other in db.scalars(select(Quote).where(Quote.task_id == task.id, Quote.id != quote.id)):
+    for other in list(db.scalars(select(Quote).where(Quote.task_id == task.id, Quote.id != quote.id))):
         if other.status in ("requested", "received"):
             other.status = "declined"
             ov = db.get(Vendor, other.vendor_id)
@@ -340,6 +443,11 @@ def accept_quote(db: Session, realtor: Realtor, quote: Quote, today: date | None
                 f"another way on this one, but I'll keep you in mind for the next listing.\n\n{_sign(realtor)}",
                 task=task, vendor=ov, quote=other, subject=f"Re: {task.title} at {listing.address}",
                 why=f"Close the loop with {ov.company or ov.name}."))
+        elif other.status == "draft":  # the request never went out: drop it
+            for a in db.scalars(select(Action).where(Action.quote_id == other.id, Action.status == "pending")):
+                a.status, a.decided_at, a.quote_id = "dismissed", now(), None
+            db.flush()
+            db.delete(other)
     if listing.stage in ("pitch", "signed"):
         listing.stage = "prep"
     db.flush()
@@ -374,18 +482,22 @@ def move_task(db: Session, realtor: Realtor, task: CoordTask, new_start: date,
     return actions
 
 
-def complete_task(db: Session, realtor: Realtor, task: CoordTask, today: date | None = None) -> None:
+def complete_task(db: Session, realtor: Realtor, task: CoordTask, today: date | None = None,
+                  final_cost: int | None = None) -> None:
     task.status = "done"
+    if task.trade:
+        task.final_cost = final_cost if final_cost is not None else (task.final_cost or task.cost)
     listing = db.get(CoordListing, task.listing_id)
     if task.key == "live":
         listing.stage = "live"
     elif listing.stage in ("pitch", "signed"):
         listing.stage = "prep"
-    log_event(db, "task_done", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id, task=task.key)
+    log_event(db, "task_done", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id, task=task.key,
+              final_cost=task.final_cost)
 
 
 def approve_action(db: Session, svc, realtor: Realtor, action: Action, body: str | None = None,
-                   subject: str | None = None) -> Action:
+                   subject: str | None = None, auto: bool = False) -> Action:
     if action.status != "pending":
         raise CoordError("This one was already handled.")
     if not action.to:
@@ -400,16 +512,16 @@ def approve_action(db: Session, svc, realtor: Realtor, action: Action, body: str
     action.message_id = msg.id
     action.status = "failed" if msg.status == "failed" else "sent"
     action.decided_at = now()
-    if action.status == "sent":
-        if action.kind == "quote_request" and action.quote_id:
-            q = db.get(Quote, action.quote_id)
-            if q.status == "draft":
-                q.status, q.requested_at = "requested", now()
-            task = db.get(CoordTask, action.task_id)
-            if task.status == "todo":
-                task.status = "requested"
-    log_event(db, f"action_{action.status}", f"realtor:{realtor.id}", realtor.id, None,
-              listing_id=action.listing_id, action_id=action.id, action_kind=action.kind, edited=edited)
+    action.auto = auto
+    if action.status == "sent" and action.kind == "quote_request" and action.quote_id:
+        q = db.get(Quote, action.quote_id)
+        if q.status == "draft":
+            q.status, q.requested_at = "requested", now()
+        task = db.get(CoordTask, action.task_id)
+        if task.status == "todo":
+            task.status = "requested"
+    log_event(db, f"action_{action.status}", "rule" if auto else f"realtor:{realtor.id}", realtor.id, None,
+              listing_id=action.listing_id, action_id=action.id, action_kind=action.kind, edited=edited, auto=auto)
     return action
 
 
@@ -427,6 +539,8 @@ def dismiss_action(db: Session, realtor: Realtor, action: Action) -> None:
               listing_id=action.listing_id, action_id=action.id, action_kind=action.kind)
 
 
+# --- quotes coming back, and the auto-book rule ---------------------------------------
+
 def record_quote(db: Session, quote: Quote, amount: int | None, earliest: date | None,
                  duration_days: int | None = None, includes: str | None = None, reply_text: str | None = None) -> Quote:
     quote.status, quote.amount, quote.earliest = "received", amount, earliest
@@ -435,56 +549,310 @@ def record_quote(db: Session, quote: Quote, amount: int | None, earliest: date |
     task = db.get(CoordTask, quote.task_id)
     if task.status in ("todo", "requested"):
         task.status = "quoted"
-    log_event(db, "quote_received", "webhook", quote.realtor_id, None, task_id=task.id, quote_id=quote.id)
+    log_event(db, "quote_received", "webhook", quote.realtor_id, None, task_id=task.id, quote_id=quote.id,
+              listing_id=task.listing_id, amount=amount)
     return quote
 
 
-def simulate_replies(db: Session, task: CoordTask, today: date | None = None) -> int:
+def preview_live(db: Session, quote: Quote, today: date | None = None) -> date | None:
+    """Projected go-live if this quote were booked. Changes nothing."""
+    task = db.get(CoordTask, quote.task_id)
+    listing = db.get(CoordListing, task.listing_id)
+    planned = compute(db, listing, today).by_key[task.key].start
+    saved = (task.start, task.pinned, task.duration_days)
+    try:
+        task.start, task.pinned = max(planned, quote.earliest or planned), True
+        task.duration_days = quote.duration_days or task.duration_days
+        db.flush()
+        return compute(db, listing, today).projected_live
+    finally:
+        task.start, task.pinned, task.duration_days = saved
+        db.flush()
+
+
+@dataclass
+class AutoResult:
+    booked: bool
+    reason: str
+    actions: list[Action] = field(default_factory=list)
+
+
+def auto_review(db: Session, svc, realtor: Realtor, quote: Quote, today: date | None = None) -> AutoResult:
+    """Apply the realtor's auto-book rule to a quote that just came in."""
+    settings = settings_for(db, realtor.id)
+    task = db.get(CoordTask, quote.task_id)
+    listing = db.get(CoordListing, task.listing_id)
+    cap = cap_for(settings, listing)
+
+    def skip(reason: str) -> AutoResult:
+        log_event(db, "auto_book_skipped", "rule", realtor.id, None, listing_id=listing.id, task=task.key,
+                  quote_id=quote.id, reason=reason)
+        return AutoResult(False, reason)
+
+    if not cap:
+        return AutoResult(False, "Auto-booking is off.")
+    if quote.status != "received" or task.status in ("booked", "done"):
+        return skip("Already booked.")
+    if quote.amount is None or quote.amount > cap:
+        return skip(f"${quote.amount or 0:,} is over your ${cap:,} limit.")
+    vendor = db.get(Vendor, quote.vendor_id)
+    if settings.preferred_only and not vendor.preferred:
+        return skip(f"{vendor.company or vendor.name} isn't a preferred vendor.")
+    if settings.on_time_only and listing.target_live:
+        projected = preview_live(db, quote, today)
+        if projected and projected > listing.target_live:
+            return skip(f"Booking it would push go-live to {projected:%b %-d}, past the "
+                        f"{listing.target_live:%b %-d} promise.")
+    actions = accept_quote(db, realtor, quote, today)
+    for a in actions:
+        if a.kind in ("booking", "decline") and a.to:
+            approve_action(db, svc, realtor, a, auto=True)
+    log_event(db, "auto_booked", "rule", realtor.id, None, listing_id=listing.id, task=task.key,
+              quote_id=quote.id, amount=quote.amount, cap=cap)
+    return AutoResult(True, f"Booked {vendor.company or vendor.name} for ${quote.amount:,} under your "
+                            f"${cap:,} rule.", actions)
+
+
+def receive_quote(db: Session, svc, realtor: Realtor, quote: Quote, amount: int | None, earliest: date | None,
+                  duration_days: int | None = None, includes: str | None = None, reply_text: str | None = None,
+                  today: date | None = None) -> AutoResult:
+    record_quote(db, quote, amount, earliest, duration_days, includes, reply_text)
+    return auto_review(db, svc, realtor, quote, today)
+
+
+def simulate_replies(db: Session, task: CoordTask, today: date | None = None, svc=None,
+                     realtor: Realtor | None = None) -> list[AutoResult]:
     """Dev only: every vendor who was asked replies with a plausible price and date."""
     today = today or date.today()
     listing = db.get(CoordListing, task.listing_id)
-    s = compute(db, listing, today)
-    planned = s.by_key[task.key].start
-    n = 0
-    for q in db.scalars(select(Quote).where(Quote.task_id == task.id, Quote.status == "requested")):
+    planned = compute(db, listing, today).by_key[task.key].start
+    results = []
+    for q in list(db.scalars(select(Quote).where(Quote.task_id == task.id, Quote.status == "requested"))):
+        if q.status != "requested":  # an earlier auto-booking in this loop declined it
+            continue
         h = int(hashlib.sha1(q.id.encode()).hexdigest(), 16)
         lo, hi = PRICE_RANGE.get(task.trade, (300, 900))
         amount = round((lo + h % (hi - lo + 1)) / 25) * 25
         earliest = planned + timedelta(days=(h >> 8) % 5)
-        record_quote(db, q, amount, earliest, task.duration_days + ((h >> 4) % 2 if task.duration_days > 1 else 0),
-                     includes="Materials and cleanup included." if h % 2 else "Labor only; materials billed at cost.",
-                     reply_text=f"Hi! I can do it for ${amount:,}. Earliest start {earliest:%a %b %-d}.")
-        n += 1
-    return n
+        args = (amount, earliest, task.duration_days + ((h >> 4) % 2 if task.duration_days > 1 else 0),
+                "Materials and cleanup included." if h % 2 else "Labor only; materials billed at cost.",
+                f"Hi! I can do it for ${amount:,}. Earliest start {earliest:%a %b %-d}.")
+        if svc is not None and realtor is not None:
+            results.append(receive_quote(db, svc, realtor, q, *args, today=today))
+        else:
+            record_quote(db, q, *args)
+            results.append(AutoResult(False, "recorded"))
+    return results
 
 
-# --- creating a listing ------------------------------------------------------------
+# --- the checklist ---------------------------------------------------------------------
+
+def _new_task(db: Session, realtor: Realtor, listing: CoordListing, item: Item, notes: str | None) -> CoordTask:
+    t = CoordTask(realtor_id=realtor.id, listing_id=listing.id, key=item.key, title=item.title, trade=item.trade,
+                  phase=item.phase, duration_days=item.days, depends_on=list(item.deps), sort=ORDER[item.key],
+                  notes=(notes or "").strip() or None)
+    db.add(t)
+    return t
+
+
+@dataclass
+class ChecklistChange:
+    added: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
+    locked: list[str] = field(default_factory=list)  # wanted off but already booked or done
+
+    def summary(self) -> str:
+        bits = []
+        if self.added:
+            bits.append(f"Added {', '.join(self.added)}; quote requests drafted")
+        if self.removed:
+            bits.append(f"took off {', '.join(self.removed)}")
+        if self.locked:
+            bits.append(f"kept {', '.join(self.locked)} because it's already booked")
+        return ("; ".join(bits) + ".") if bits else "Checklist saved."
+
+
+def set_checklist(db: Session, realtor: Realtor, listing: CoordListing, wanted: set[str],
+                  notes: dict[str, str] | None = None, today: date | None = None, svc=None) -> ChecklistChange:
+    notes = notes or {}
+    change = ChecklistChange()
+    existing = {t.key: t for t in db.scalars(select(CoordTask).where(CoordTask.listing_id == listing.id))}
+    to_request: list[CoordTask] = []
+    for item in OPTIONAL:
+        t = existing.get(item.key)
+        if item.key in notes and t is not None:
+            t.notes = notes[item.key].strip() or None
+        on = t is not None and t.status != "skipped"
+        if item.key in wanted and not on:
+            if t is None:
+                t = _new_task(db, realtor, listing, item, notes.get(item.key))
+            else:
+                t.status, t.pinned, t.start = "todo", False, None
+            change.added.append(item.title.lower())
+            if item.trade:
+                to_request.append(t)
+        elif item.key not in wanted and on:
+            if t.status in ("booked", "done"):
+                change.locked.append(item.title.lower())
+                continue
+            _withdraw(db, realtor, listing, t)
+            change.removed.append(item.title.lower())
+    db.flush()
+    for t in to_request:
+        try:
+            draft_quote_requests(db, realtor, t, today, svc=svc)
+        except CoordError:
+            pass
+    if change.added or change.removed:
+        log_event(db, "checklist_changed", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
+                  added=change.added, removed=change.removed)
+    return change
+
+
+def _withdraw(db: Session, realtor: Realtor, listing: CoordListing, t: CoordTask) -> None:
+    t.status = "skipped"
+    for a in db.scalars(select(Action).where(Action.task_id == t.id, Action.status == "pending")):
+        a.status, a.decided_at = "dismissed", now()
+    for q in list(db.scalars(select(Quote).where(Quote.task_id == t.id))):
+        if q.status == "draft":
+            for a in db.scalars(select(Action).where(Action.quote_id == q.id)):
+                a.quote_id = None
+            db.flush()
+            db.delete(q)
+        elif q.status in ("requested", "received"):
+            q.status = "withdrawn"
+            v = db.get(Vendor, q.vendor_id)
+            _add_action(db, realtor, listing, "decline",
+                        f"Hi {_first(v.name)},\n\nThanks for your help on {listing.address}. The sellers have decided "
+                        f"to skip {t.title.lower()}, so we won't need it this time. I'll be in touch on the next "
+                        f"one.\n\n{_sign(realtor)}",
+                        task=t, vendor=v, quote=q, subject=f"Re: {t.title} at {listing.address}",
+                        why=f"{t.title} came off the checklist: let {v.company or v.name} know.")
+
 
 def create_listing(db: Session, realtor: Realtor, *, address: str, target_live: date | None,
                    scope: set[str], prep_start: date | None = None, today: date | None = None,
-                   draft_requests: bool = True, **fields) -> CoordListing:
+                   draft_requests: bool = True, notes: dict[str, str] | None = None, svc=None,
+                   **fields) -> CoordListing:
     today = today or date.today()
+    notes = notes or {}
     listing = CoordListing(realtor_id=realtor.id, address=address.strip(), target_live=target_live,
                            prep_start=prep_start or today, stage=fields.pop("stage", "signed"), **fields)
     db.add(listing)
     db.flush()
-    included = {k for k, *_rest, flag in TEMPLATE if flag is None or flag in scope}
-    for i, (key, title, trade, phase, dur, deps, flag) in enumerate(TEMPLATE):
-        if key not in included:
-            continue
-        db.add(CoordTask(realtor_id=realtor.id, listing_id=listing.id, key=key, title=title, trade=trade,
-                         phase=phase, duration_days=dur, depends_on=[d for d in deps if d in included], sort=i))
+    for item in CATALOG:
+        if item.group == "core" or item.key in scope:
+            _new_task(db, realtor, listing, item, notes.get(item.key))
     db.flush()
     log_event(db, "listing_created", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
               scope=sorted(scope))
     if draft_requests:
-        for t in db.scalars(select(CoordTask).where(CoordTask.listing_id == listing.id, CoordTask.trade.is_not(None))
-                            .order_by(CoordTask.sort)):
+        for t in list(db.scalars(select(CoordTask).where(CoordTask.listing_id == listing.id,
+                                                         CoordTask.trade.is_not(None)).order_by(CoordTask.sort))):
             try:
-                draft_quote_requests(db, realtor, t, today)
+                draft_quote_requests(db, realtor, t, today, svc=svc)
             except CoordError:
-                pass  # no vendor of that trade yet; the task page says so
+                pass
     return listing
+
+
+# --- costs ---------------------------------------------------------------------------------
+
+@dataclass
+class CostRow:
+    task: CoordTask
+    vendor: str | None
+    state: str  # not_asked | asking | quoted | booked | done
+    low: int | None = None  # range of quotes in hand, not booked yet
+    high: int | None = None
+    n_quotes: int = 0
+    booked: int | None = None
+    final: int | None = None
+
+    @property
+    def committed(self) -> int:
+        return (self.final if self.final is not None else self.booked) or 0
+
+
+@dataclass
+class CostSummary:
+    rows: list[CostRow]
+    committed: int  # booked + done (final where known)
+    paid: int  # done items at their final amount
+    open_low: int  # quotes in hand, not booked
+    open_high: int
+    unpriced: int  # items with no quote yet
+    complete: bool  # every vendor item is done
+
+    @property
+    def projected_low(self) -> int:
+        return self.committed + self.open_low
+
+    @property
+    def projected_high(self) -> int:
+        return self.committed + self.open_high
+
+
+def cost_summary(db: Session, listing: CoordListing) -> CostSummary:
+    tasks = sorted((t for t in active_tasks(db, listing.id) if t.trade), key=lambda t: t.sort)
+    quotes: dict[str, list[Quote]] = {}
+    for q in db.scalars(select(Quote).where(Quote.task_id.in_([t.id for t in tasks]))):
+        quotes.setdefault(q.task_id, []).append(q)
+    rows = []
+    for t in tasks:
+        qs = quotes.get(t.id, [])
+        got = [q.amount for q in qs if q.status == "received" and q.amount is not None]
+        vendor = db.get(Vendor, t.vendor_id) if t.vendor_id else None
+        vname = (vendor.company or vendor.name) if vendor else None
+        if t.status == "done":
+            rows.append(CostRow(t, vname, "done", booked=t.cost,
+                                final=t.final_cost if t.final_cost is not None else t.cost))
+        elif t.status == "booked":
+            rows.append(CostRow(t, vname, "booked", booked=t.cost))
+        elif got:
+            rows.append(CostRow(t, None, "quoted", min(got), max(got), len(got)))
+        elif any(q.status in ("draft", "requested") for q in qs):
+            rows.append(CostRow(t, None, "asking"))
+        else:
+            rows.append(CostRow(t, None, "not_asked"))
+    return CostSummary(
+        rows=rows,
+        committed=sum(r.committed for r in rows if r.state in ("booked", "done")),
+        paid=sum(r.final or 0 for r in rows if r.state == "done"),
+        open_low=sum(r.low for r in rows if r.state == "quoted"),
+        open_high=sum(r.high for r in rows if r.state == "quoted"),
+        unpriced=sum(1 for r in rows if r.state in ("asking", "not_asked")),
+        complete=bool(rows) and all(r.state == "done" for r in rows),
+    )
+
+
+def draft_cost_summary(db: Session, realtor: Realtor, listing: CoordListing) -> Action:
+    if not listing.seller_name or not (listing.seller_email or listing.seller_phone):
+        raise CoordError("Add the seller's name and email to send them a summary.")
+    cs = cost_summary(db, listing)
+    lines = []
+    for r in cs.rows:
+        if r.state in ("booked", "done"):
+            lines.append(f"- {r.task.title} ({r.vendor}): ${r.committed:,}{'' if r.state == 'done' else ' (booked)'}")
+        elif r.state == "quoted":
+            lines.append(f"- {r.task.title}: quotes from ${r.low:,} to ${r.high:,}, not booked yet")
+        else:
+            lines.append(f"- {r.task.title}: waiting on quotes")
+    total = f"Total so far: ${cs.committed:,}"
+    if cs.open_low:
+        total += f", plus ${cs.open_low:,}–${cs.open_high:,} for items still being decided"
+    intro = ("Here's the final rundown of what we spent getting it ready" if cs.complete
+             else "Here's where prep costs stand")
+    body = (f"Hi {_first(listing.seller_name)},\n\n{intro} for {listing.address}:\n\n" + "\n".join(lines)
+            + f"\n\n{total}.\n\nHappy to walk through any of it.\n\n{_sign(realtor)}")
+    a = _add_action(db, realtor, listing, "cost_summary", body,
+                    why=f"Send {listing.seller_name} the prep cost {'summary' if cs.complete else 'update'}.",
+                    to=listing.seller_email or listing.seller_phone, to_name=listing.seller_name,
+                    channel="email" if listing.seller_email else "sms",
+                    subject=f"{listing.address}: prep cost {'summary' if cs.complete else 'update'}")
+    log_event(db, "cost_summary_drafted", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
+              committed=cs.committed)
+    return a
 
 
 def money(n: int | None) -> str:

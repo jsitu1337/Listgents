@@ -1,0 +1,28 @@
+{# Cost totals + per-item table. Expects cs, states, l #}
+<div class="status cost">
+  <div><span>{{ "Total spent" if cs.complete else "Committed" }}</span><b>${{ "{:,}".format(cs.committed) }}</b></div>
+  <div><span>Paid (done)</span><b>${{ "{:,}".format(cs.paid) }}</b></div>
+  <div><span>Quotes not booked</span><b>{% if cs.open_low %}${{ "{:,}".format(cs.open_low) }}{% if cs.open_high != cs.open_low %}–${{ "{:,}".format(cs.open_high) }}{% endif %}{% else %}—{% endif %}</b></div>
+  <div><span>Items without a price</span><b>{{ cs.unpriced }}</b></div>
+  <div><span>Likely total</span><b>{% if cs.unpriced %}${{ "{:,}".format(cs.projected_low) }}+{% elif cs.projected_low != cs.projected_high %}${{ "{:,}".format(cs.projected_low) }}–${{ "{:,}".format(cs.projected_high) }}{% else %}${{ "{:,}".format(cs.projected_low) }}{% endif %}</b></div>
+</div>
+<div class="card scroll" style="padding:4px 10px">
+<table class="costs">
+  <thead><tr><th>Item</th><th>Vendor</th><th>Status</th><th class="num">Quotes</th><th class="num">Booked</th><th class="num">Final</th></tr></thead>
+  <tbody>
+  {% for r in cs.rows %}
+  <tr>
+    <td><a href="/listings/{{ l.id }}/t/{{ r.task.id }}">{{ r.task.title }}</a>{% if r.task.notes %}<div class="tiny muted">{{ r.task.notes }}</div>{% endif %}</td>
+    <td>{{ r.vendor or "—" }}</td>
+    <td><span class="pill {{ 'ok' if r.state in ('booked','done') else ('warn' if r.state == 'quoted' else '') }}">{{ states[r.state] }}</span></td>
+    <td class="num">{% if r.state == 'quoted' %}${{ "{:,}".format(r.low) }}{% if r.high != r.low %}–${{ "{:,}".format(r.high) }}{% endif %} <span class="tiny muted">({{ r.n_quotes }})</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="num">{{ "${:,}".format(r.booked) if r.booked is not none else "—" }}</td>
+    <td class="num">{% if r.final is not none %}<b>${{ "{:,}".format(r.final) }}</b>{% if r.booked is not none and r.final != r.booked %}<div class="tiny" style="color:{{ 'var(--late)' if r.final > r.booked else 'var(--accent)' }}">{{ "+" if r.final > r.booked }}{{ "${:,}".format(r.final - r.booked) if r.final > r.booked else "-${:,}".format(r.booked - r.final) }} vs booked</div>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">No vendor work on this listing.</td></tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr><th colspan="4">{{ "Total" if cs.complete else "Committed so far" }}</th><th class="num"></th><th class="num">${{ "{:,}".format(cs.committed) }}</th></tr></tfoot>
+</table>
+</div>

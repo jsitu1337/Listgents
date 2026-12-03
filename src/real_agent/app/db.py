@@ -252,6 +252,7 @@ class CoordListing(Base):
     prep_start: Mapped[date | None] = mapped_column(Date)  # first day work can happen
     target_live: Mapped[date | None] = mapped_column(Date)  # the date promised to the seller
     access_notes: Mapped[str | None] = mapped_column(Text)  # lockbox, pets, seller schedule
+    auto_cap: Mapped[int | None] = mapped_column(Integer)  # overrides the realtor's auto-book cap; 0 = never
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
@@ -283,9 +284,11 @@ class CoordTask(Base):
     depends_on: Mapped[list] = mapped_column(JSON, default=list)  # task keys
     start: Mapped[date | None] = mapped_column(Date)
     pinned: Mapped[bool] = mapped_column(Boolean, default=False)  # start set by a booking, not computed
-    status: Mapped[str] = mapped_column(String(16), default="todo")
+    status: Mapped[str] = mapped_column(String(16), default="todo")  # ... | skipped (taken off the checklist)
     vendor_id: Mapped[str | None] = mapped_column(ForeignKey("vendors.id"))
-    cost: Mapped[int | None] = mapped_column(Integer)
+    cost: Mapped[int | None] = mapped_column(Integer)  # booked price
+    final_cost: Mapped[int | None] = mapped_column(Integer)  # invoiced amount, set when done
+    notes: Mapped[str | None] = mapped_column(Text)  # realtor's details for this item, sent to vendors
     sort: Mapped[int] = mapped_column(Integer, default=0)
     __table_args__ = (UniqueConstraint("listing_id", "key"),)
 
@@ -325,8 +328,21 @@ class Action(Base):
     body: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending|sent|dismissed|failed
     message_id: Mapped[str | None] = mapped_column(ForeignKey("messages_out.id"))
+    auto: Mapped[bool] = mapped_column(Boolean, default=False)  # sent by an approval rule, not by hand
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class CoordSettings(Base):
+    """The realtor's approval rules for the coordinator."""
+
+    __tablename__ = "coord_settings"
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), primary_key=True)
+    auto_book: Mapped[bool] = mapped_column(Boolean, default=False)
+    auto_book_max: Mapped[int] = mapped_column(Integer, default=500)  # dollars, inclusive
+    on_time_only: Mapped[bool] = mapped_column(Boolean, default=True)  # never auto-book past the promised date
+    preferred_only: Mapped[bool] = mapped_column(Boolean, default=False)
+    auto_send_requests: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Database:

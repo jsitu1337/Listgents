@@ -1,0 +1,24 @@
+{# Grouped prep-item checklist. Expects: groups, trades, have (trades with a vendor), tasks (dict key->task, may be empty) #}
+<div class="cl-grid">
+{% for group, items in groups.items() %}
+<div class="card cl">
+  <h3>{{ group }}</h3>
+  {% for it in items %}{% set t = tasks.get(it.key) if tasks else None %}
+  {% set on = (t and t.status != 'skipped') if tasks else it.default %}
+  {% set locked = t and t.status in ('booked','done') %}
+  <div class="cl-row">
+    <label class="check" style="margin:0">
+      <input type="checkbox" name="scope" value="{{ it.key }}" {{ 'checked' if on }} {{ 'disabled' if locked }}>
+      {% if locked %}<input type="hidden" name="scope" value="{{ it.key }}">{% endif %}
+      <span>{{ it.title }}</span>
+    </label>
+    <span class="tiny muted cl-meta">
+      {% if t and t.status != 'skipped' %}<span class="pill {{ 'ok' if t.status in ('booked','done') }}">{{ t.status }}</span>{% endif %}
+      {{ trades.get(it.trade, it.trade) }}{% if it.trade not in have %} · <span style="color:var(--warn)">no vendor yet</span>{% endif %}
+    </span>
+    <input class="cl-note" name="note_{{ it.key }}" value="{{ (t.notes or '') if t else '' }}" placeholder="Details for the vendor (optional)" aria-label="Details for {{ it.title }}">
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+</div>

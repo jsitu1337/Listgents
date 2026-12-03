@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% block main_class %}narrow{% endblock %}
 {% block title %}New listing · Real{% endblock %}
 {% block body %}
 <div class="crumbs"><a href="/listings">Listings</a> / New</div>
@@ -34,13 +33,9 @@
       <div><label for="target_live">Go-live you promised the seller</label><input id="target_live" name="target_live" type="date" value="{{ default_live.isoformat() }}"></div>
     </div>
   </div>
-  <div class="card">
-    <h3>What the house needs</h3>
-    <p class="small muted" style="margin:0 0 6px">Deep clean, photos, sign and MLS are always in the plan.</p>
-    {% for k, label in scopes.items() %}
-    <label class="check"><input type="checkbox" name="scope" value="{{ k }}" {{ 'checked' if k in ('repairs','staging') }}> {{ label }}</label>
-    {% endfor %}
-  </div>
-  <div class="row"><button class="btn">Build the plan</button><span class="small muted">Quote requests are drafted for your OK, not sent.</span></div>
+  <h2>What should the agent get quotes for?</h2>
+  <p class="small muted" style="margin-top:-4px">Check what this house needs. Add details where it helps, like "three bedrooms upstairs"; they go into the request to each vendor. Deep clean, photos, sign and lockbox are always included. You can change this list later.</p>
+  {% with tasks=None %}{% include "_checklist.html" %}{% endwith %}
+  <div class="row"><button class="btn">Build the plan</button><span class="small muted">Quote requests follow your <a href="/rules">approval rules</a>.</span></div>
 </form>
 {% endblock %}

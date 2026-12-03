@@ -151,3 +151,168 @@ def test_create_listing_form(tmp_path):
     with app.state.db.session() as s:
         l = listing(s, "77 Form Rd")
         assert l.list_price == 950_000 and task(s, l, "staging") is not None and task(s, l, "paint") is None
+
+
+# --- approval rules, checklist, costs ----------------------------------------------------
+
+class _Svc:
+    def __init__(self):
+        from real_agent.app.senders import Outbox
+        cfg = AppConfig(database_url="sqlite://")
+        self.outbox = Outbox(cfg)
+
+
+def _fresh_listing(s, alex, scope, target_days=40):
+    return co.create_listing(s, alex, address="5 Rule St", target_live=TODAY + timedelta(days=target_days),
+                             prep_start=TODAY, scope=scope, today=TODAY, draft_requests=False)
+
+
+def _send_requests(s, alex, task, svc):
+    for a in co.draft_quote_requests(s, alex, task, TODAY):
+        co.approve_action(s, svc, alex, a)
+    return s.scalars(select(Quote).where(Quote.task_id == task.id, Quote.status == "requested")).all()
+
+
+def test_auto_book_under_cap_books_and_sends_confirmation_and_declines():
+    s, alex = db_with_demo()
+    svc = _Svc()
+    l = _fresh_listing(s, alex, {"landscaping"})
+    t = task(s, l, "landscaping")
+    st = co.settings_for(s, alex.id)
+    st.auto_book, st.auto_book_max, st.on_time_only = True, 800, True
+    (q,) = _send_requests(s, alex, t, svc)  # Greenline is the only landscaper
+    r = co.receive_quote(s, svc, alex, q, 650, TODAY + timedelta(days=1), today=TODAY)
+    assert r.booked and t.status == "booked" and t.cost == 650
+    booking = [a for a in r.actions if a.kind == "booking"][0]
+    assert booking.status == "sent" and booking.auto
+
+
+def test_auto_book_leaves_over_cap_late_and_non_preferred_for_the_realtor():
+    s, alex = db_with_demo()
+    svc = _Svc()
+    l = _fresh_listing(s, alex, {"paint"}, target_days=12)
+    t = task(s, l, "paint")
+    st = co.settings_for(s, alex.id)
+    st.auto_book, st.auto_book_max, st.on_time_only = True, 3000, True
+    qs = {s.get(co.Vendor, q.vendor_id).company: q for q in _send_requests(s, alex, t, svc)}
+    over = co.receive_quote(s, svc, alex, qs["Ortega Painting"], 3400, TODAY + timedelta(days=6), today=TODAY)
+    assert not over.booked and "over your $3,000" in over.reason
+    late = co.receive_quote(s, svc, alex, qs["Brightwall Painters"], 2500, TODAY + timedelta(days=20), today=TODAY)
+    assert not late.booked and "past the" in late.reason
+    st.preferred_only = True
+    np = co.receive_quote(s, svc, alex, qs["Patel Pro Paint"], 2000, TODAY + timedelta(days=6), today=TODAY)
+    assert not np.booked and "preferred" in np.reason
+    assert t.status == "quoted"
+
+
+def test_listing_cap_overrides_rule():
+    s, alex = db_with_demo()
+    l = _fresh_listing(s, alex, set())
+    st = co.settings_for(s, alex.id)
+    st.auto_book, st.auto_book_max = True, 500
+    assert co.cap_for(st, l) == 500
+    l.auto_cap = 1500
+    assert co.cap_for(st, l) == 1500
+    l.auto_cap = 0
+    assert co.cap_for(st, l) is None
+
+
+def test_auto_send_requests_rule():
+    s, alex = db_with_demo()
+    svc = _Svc()
+    co.settings_for(s, alex.id).auto_send_requests = True
+    l = co.create_listing(s, alex, address="6 Rule St", target_live=TODAY + timedelta(days=30),
+                          scope={"windows"}, today=TODAY, svc=svc)
+    acts = s.scalars(select(Action).where(Action.listing_id == l.id, Action.kind == "quote_request")).all()
+    assert acts and all(a.status == "sent" and a.auto for a in acts)
+
+
+def test_checklist_add_and_remove_items():
+    s, alex = db_with_demo()
+    svc = _Svc()
+    l = _fresh_listing(s, alex, {"paint"})
+    t = task(s, l, "paint")
+    _send_requests(s, alex, t, svc)
+    change = co.set_checklist(s, alex, l, {"floors", "sewer"}, {"floors": "Hallway hardwood"}, TODAY)
+    assert set(change.added) == {"flooring repair or replacement", "sewer lateral inspection"}
+    assert change.removed == ["interior paint"] and t.status == "skipped"
+    declines = s.scalars(select(Action).where(Action.task_id == t.id, Action.kind == "decline")).all()
+    assert len(declines) == 3  # everyone who was asked hears it's off
+    floors = task(s, l, "floors")
+    req = s.scalars(select(Action).where(Action.task_id == floors.id)).first()
+    assert "Hallway hardwood" in req.body
+    keys = {v.task.key for v in co.compute(s, l, TODAY).tasks}
+    assert "paint" not in keys and "floors" in keys
+    co.set_checklist(s, alex, l, {"paint", "floors", "sewer"}, today=TODAY)
+    assert t.status == "todo"
+
+
+def test_checklist_keeps_booked_items():
+    s, alex = db_with_demo()
+    pac = listing(s, "1418 Pacific Ave")
+    change = co.set_checklist(s, alex, pac, set(), today=TODAY)
+    assert "handyman punch list" in change.locked and task(s, pac, "repairs").status == "booked"
+
+
+def test_cost_summary_for_finished_listing():
+    s, alex = db_with_demo()
+    cen = listing(s, "2207 Central Ave")
+    cs = co.cost_summary(s, cen)
+    assert cs.complete and cs.unpriced == 0
+    assert cs.committed == 250 + 1040 + 450 + 560 + 3900 + 650 + 135
+    a = co.draft_cost_summary(s, alex, cen)
+    assert "final rundown" in a.body and "$6,985" in a.body
+
+
+def test_cost_summary_mid_prep():
+    s, _ = db_with_demo()
+    cs = co.cost_summary(s, listing(s, "1418 Pacific Ave"))
+    assert cs.committed == 575 + 275 + 1150 + 780
+    assert (cs.open_low, cs.open_high) == (2850 + 4200, 3400 + 4200)
+    assert not cs.complete and cs.unpriced >= 2
+
+
+def test_rules_checklist_and_costs_pages(tmp_path):
+    app, c, token = make_client(tmp_path)
+    r = c.post("/rules", data={"csrf_token": token, "auto_book": "1", "auto_book_max": "$1,200",
+                               "on_time_only": "1"}, follow_redirects=False)
+    assert r.status_code == 303
+    assert "$1,200" in c.get("/rules").text
+    with app.state.db.session() as s:
+        cen, pac = listing(s, "2207 Central Ave"), listing(s, "1418 Pacific Ave")
+    assert "Prep cost summary" in c.get(f"/listings/{cen.id}").text
+    assert "Costs so far" in c.get(f"/listings/{pac.id}").text
+    assert "$6,985" in c.get(f"/listings/{cen.id}/costs").text
+    csv_text = c.get(f"/listings/{cen.id}/costs.csv").text
+    assert "Staging install" in csv_text and "6985" in csv_text
+    assert "Sewer lateral inspection" in c.get(f"/listings/{pac.id}/checklist").text
+    r = c.post(f"/listings/{pac.id}/checklist", data={"csrf_token": token, "scope": ["repairs", "windows"],
+                                                      "note_windows": "Skylights too"}, follow_redirects=False)
+    assert "Added" in r.headers["location"]
+    r = c.post(f"/listings/{cen.id}/costs/draft", data={"csrf_token": token}, follow_redirects=False)
+    assert "drafted" in r.headers["location"]
+    r = c.post(f"/listings/{pac.id}/cap", data={"csrf_token": token, "mode": "custom", "cap": "300"},
+               follow_redirects=False)
+    with app.state.db.session() as s:
+        assert listing(s, "1418 Pacific Ave").auto_cap == 300
+
+
+def test_new_listing_form_with_notes(tmp_path):
+    app, c, token = make_client(tmp_path)
+    c.post("/listings/new", data={"csrf_token": token, "address": "9 Notes Ln", "seller_name": "Kai",
+                                  "target_live": (TODAY + timedelta(days=30)).isoformat(),
+                                  "scope": ["carpet_clean"], "note_carpet_clean": "Two bedrooms"})
+    with app.state.db.session() as s:
+        t = task(s, listing(s, "9 Notes Ln"), "carpet_clean")
+        assert t.notes == "Two bedrooms"
+        assert "Two bedrooms" in s.scalars(select(Action).where(Action.task_id == t.id)).first().body
+
+
+def test_final_cost_on_done(tmp_path):
+    app, c, token = make_client(tmp_path)
+    with app.state.db.session() as s:
+        pac = listing(s, "1418 Pacific Ave")
+        rep = task(s, pac, "repairs")
+    c.post(f"/listings/{pac.id}/t/{rep.id}/done", data={"csrf_token": token, "final_cost": "1,275"})
+    with app.state.db.session() as s:
+        assert s.get(CoordTask, rep.id).final_cost == 1275

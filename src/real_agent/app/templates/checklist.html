@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Checklist · {{ l.address }} · Real{% endblock %}
+{% block body %}
+<div class="crumbs"><a href="/listings">Listings</a> / <a href="/listings/{{ l.id }}">{{ l.address }}</a> / Checklist</div>
+<p class="eyebrow">Quote checklist</p>
+<h1>What does {{ l.address }} need?</h1>
+<p class="muted" style="margin-top:-6px">Checking an item adds it to the plan and the agent asks vendors for quotes. Unchecking takes it off and lets anyone already asked know. Items that are booked or done stay on.</p>
+<form method="post" action="/listings/{{ l.id }}/checklist">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  {% include "_checklist.html" %}
+  <div class="card small muted" style="margin-top:14px">Always on this plan: {% for i in core %}{{ i.title }}{{ ", " if not loop.last }}{% endfor %}.</div>
+  <div class="row"><button class="btn">Save checklist</button><a class="btn ghost" href="/listings/{{ l.id }}">Cancel</a></div>
+</form>
+{% endblock %}

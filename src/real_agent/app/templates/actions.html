@@ -6,7 +6,7 @@
 {% if error %}<div class="err">{{ error }}</div>{% endif %}
 <p class="eyebrow">Needs you</p>
 <h1>{% if total %}{{ total }} message{{ 's' if total != 1 }} ready to go{% else %}You're all caught up{% endif %}</h1>
-<p class="muted" style="margin-top:-6px">The coordinator drafted these. Nothing reaches a vendor or seller until you send it.</p>
+<p class="muted" style="margin-top:-6px">The coordinator drafted these. Nothing reaches a vendor or seller until you send it, except what your <a href="/rules">approval rules</a> allow.</p>
 {% for listing_id, acts in groups.items() %}{% set l = listings[listing_id] %}
 <h2><a href="/listings/{{ l.id }}" style="text-decoration:none">{{ l.address }}</a> <span class="muted small" style="font-family:system-ui">{{ acts|length }} waiting</span></h2>
 <div class="card" style="padding:4px 0">
@@ -20,7 +20,7 @@
 <div class="card small">
   {% for a in recent %}
   <div class="spread" style="padding:4px 0"><span>{{ labels.get(a.kind, a.kind) }} to {{ a.to_name }} <span class="muted">· {{ listings[a.listing_id].address }}</span></span>
-  <span><span class="pill {{ 'ok' if a.status == 'sent' else ('late' if a.status == 'failed' else '') }}">{{ a.status }}</span> <span class="muted tiny">{{ a.decided_at|ago }}</span></span></div>
+  <span>{% if a.auto %}<span class="pill warn" title="Sent by your approval rules">auto</span> {% endif %}<span class="pill {{ 'ok' if a.status == 'sent' else ('late' if a.status == 'failed' else '') }}">{{ a.status }}</span> <span class="muted tiny">{{ a.decided_at|ago }}</span></span></div>
   {% endfor %}
 </div>
 {% endif %}

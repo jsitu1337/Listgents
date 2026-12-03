@@ -15,11 +15,28 @@
     </div>
   </div>
   {% if t.status != 'done' %}
-  <form method="post" action="/listings/{{ l.id }}/t/{{ t.id }}/done"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost">Mark done</button></form>
-  {% endif %}
+  <form method="post" action="/listings/{{ l.id }}/t/{{ t.id }}/done" class="row"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+    {% if t.trade and t.status == 'booked' %}<label for="final" class="small" style="margin:0">Final invoice $</label><input id="final" name="final_cost" inputmode="numeric" style="width:110px" value="{{ t.cost or '' }}">{% endif %}
+    <button class="btn ghost">Mark done</button></form>
+  {% elif t.trade %}<span class="pill ok">Done{% if t.final_cost is not none %} · ${{ "{:,}".format(t.final_cost) }}{% endif %}</span>{% endif %}
 </div>
 {% if v.conflict %}<div class="err" style="margin-top:14px">{{ v.conflict }}</div>{% endif %}
-{% if scope %}<p class="small muted" style="margin-top:12px">Scope sent to vendors: {{ scope }}.</p>{% endif %}
+{% if t.trade %}
+<div class="grid2" style="margin-top:14px">
+  <form class="card" method="post" action="/listings/{{ l.id }}/t/{{ t.id }}/notes" style="margin:0">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="small muted">Vendors are asked for {{ scope }}.</div>
+    <label for="notes">Details for this house</label>
+    <input id="notes" name="notes" value="{{ t.notes or '' }}" placeholder="e.g. three bedrooms upstairs, no ceilings">
+    <button class="btn ghost small" style="margin-top:8px">Save details</button>
+  </form>
+  <div class="card" style="margin:0">
+    <div class="small"><span class="pill {{ 'ok' if cap else '' }}">Auto-book {{ "on" if cap else "off" }}</span> {% if cap %}Quotes up to ${{ "{:,}".format(cap) }} are booked for you.{% else %}You pick every vendor here.{% endif %}</div>
+    {% if auto_note %}<p class="small" style="margin:8px 0 0">{% if auto_note.kind == 'auto_booked' %}Booked by your rule for ${{ "{:,}".format(auto_note.detail.amount) }}.{% else %}Last quote left for you: {{ auto_note.detail.reason }}{% endif %}</p>{% endif %}
+    <p class="small muted" style="margin:8px 0 0"><a href="/listings/{{ l.id }}">Change for this listing</a> · <a href="/rules">Approval rules</a></p>
+  </div>
+</div>
+{% endif %}
 
 {% set got = quotes|selectattr('status','equalto','received')|list %}
 {% set waiting = quotes|selectattr('status','in',['requested'])|list %}
@@ -29,7 +46,7 @@
 {% if t.trade %}
 <h2>Quotes</h2>
 {% if got %}
-<p class="small muted" style="margin-top:-4px">Side by side, no ranking. The schedule effect assumes the vendor starts on their earliest date.</p>
+<p class="small muted" style="margin-top:-4px">Side by side, no ranking. Go-live assumes the vendor starts on their earliest date.</p>
 <div class="quotes">
   {% for q in got %}{% set vd = vendors[q.vendor_id] %}
   <div class="card quote">
@@ -40,7 +57,8 @@
       <dt>Earliest start</dt><dd>{{ q.earliest.strftime('%a %b %-d') if q.earliest else "—" }}</dd>
       <dt>Takes</dt><dd>{{ q.duration_days or t.duration_days }} day{{ 's' if (q.duration_days or t.duration_days) > 1 }}</dd>
       <dt>Includes</dt><dd>{{ q.includes or "—" }}</dd>
-      <dt>Schedule</dt><dd>{% if impact.get(q.id) %}<b style="color:var(--warn)">Starts {{ impact[q.id] }} day{{ 's' if impact[q.id] > 1 }} after plan</b>{% else %}Fits the plan{% endif %}</dd>
+      {% set gl = live_if.get(q.id) %}
+      <dt>Go-live</dt><dd>{% if gl and l.target_live %}{% set d = (l.target_live - gl).days %}<b style="color:{{ 'var(--late)' if d < 0 else ('var(--warn)' if d <= 2 else 'var(--accent)') }}">{{ gl.strftime('%a %b %-d') }} · {% if d < 0 %}{{ -d }} day{{ 's' if -d != 1 }} past promise{% else %}{{ d }} reserve day{{ 's' if d != 1 }}{% endif %}</b>{% elif gl %}{{ gl.strftime('%a %b %-d') }}{% else %}—{% endif %}</dd>
     </dl>
     {% if q.reply_text %}<div class="msg small" style="margin-top:10px">“{{ q.reply_text }}”</div>{% endif %}
     <form method="post" action="/quotes/{{ q.id }}/accept" style="margin-top:12px">
