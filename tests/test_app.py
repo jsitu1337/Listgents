@@ -85,7 +85,10 @@ def test_production_requires_secret():
 def test_supabase_style_url_is_normalized():
     cfg = AppConfig(database_url="postgres://u:p@h:5432/db")
     cfg.validate()
-    assert cfg.database_url.startswith("postgresql://")
+    assert cfg.database_url.startswith("postgresql+psycopg://")
+    cfg2 = AppConfig(database_url="postgresql+psycopg://u:p@h/db")
+    cfg2.validate()
+    assert cfg2.database_url == "postgresql+psycopg://u:p@h/db"
 
 
 def test_blank_env_values_fall_back_to_defaults(monkeypatch):

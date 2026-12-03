@@ -83,11 +83,20 @@ def _service_command(args) -> int:
     for i in cfg.integration_status():
         print(f"  {'live ' if i['live'] else 'dummy'}  {i['name']}" + ("" if i["live"] else f"  (set {i['needs']})"),
               file=sys.stderr)
+    from real_agent.app import migrate
+
     database = Database(cfg.database_url)
-    database.create_all()
-    if args.command == "initdb":
-        print("Tables created.")
+    if args.command == "makemigration":
+        migrate.upgrade(database, cfg.database_url)
+        migrate.make_revision(cfg.database_url, args.message)
         return 0
+    if args.command in {"initdb", "migrate"} or cfg.auto_migrate:
+        rev = migrate.upgrade(database, cfg.database_url)
+        if args.command in {"initdb", "migrate"}:
+            print(f"Database is at revision {rev}.")
+            return 0
+    else:
+        migrate.prepare(database, cfg.database_url, False)
     if args.command == "seed":
         with database.session() as db:
             r = seed_demo(db)
@@ -137,12 +146,14 @@ def main(argv: list[str] | None = None) -> int:
     p_serve.add_argument("--host", default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=8000)
     sub.add_parser("worker", help="Run the background worker on its own.")
-    sub.add_parser("initdb", help="Create database tables.")
+    sub.add_parser("initdb", help="Create or upgrade database tables (same as migrate).")
+    sub.add_parser("migrate", help="Apply pending database migrations.")
+    sub.add_parser("makemigration", help="Autogenerate a migration from model changes.").add_argument("message")
     sub.add_parser("seed", help="Create tables and load the two demo realtors.")
 
     args = parser.parse_args(argv)
 
-    if args.command in {"serve", "worker", "initdb", "seed"}:
+    if args.command in {"serve", "worker", "initdb", "seed", "migrate", "makemigration"}:
         return _service_command(args)
 
     queue = ApprovalQueue(args.queue_file)

@@ -16,6 +16,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -215,6 +216,7 @@ class Event(Base):
 
 class Job(Base):
     __tablename__ = "jobs"
+    __table_args__ = (Index("ix_jobs_queue", "status", "run_after"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     kind: Mapped[str] = mapped_column(String(32))  # process_inquiry
     ref_id: Mapped[str] = mapped_column(String(64))
@@ -370,12 +372,20 @@ class CoordSettings(Base):
     auto_send_requests: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+def engine_options(url: str) -> dict:
+    if url.startswith("sqlite"):
+        return {"connect_args": {"check_same_thread": False}}
+    if url.startswith("postgresql"):
+        # pool_pre_ping survives idle disconnects; prepare_threshold=None keeps psycopg working
+        # behind Supabase's transaction pooler (port 6543), which can't hold prepared statements.
+        return {"pool_pre_ping": True, "pool_size": 5, "max_overflow": 5,
+                "connect_args": {"prepare_threshold": None}}
+    return {}
+
+
 class Database:
     def __init__(self, url: str):
-        kwargs = {}
-        if url.startswith("sqlite"):
-            kwargs["connect_args"] = {"check_same_thread": False}
-        self.engine = create_engine(url, future=True, **kwargs)
+        self.engine = create_engine(url, future=True, **engine_options(url))
         if url.startswith("sqlite"):
             @event.listens_for(self.engine, "connect")
             def _fk_on(dbapi_conn, _):  # enforce foreign keys and allow a reader during writes

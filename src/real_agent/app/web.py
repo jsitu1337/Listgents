@@ -31,6 +31,7 @@ from real_agent.app.ingest import ingest_postmark, ingest_twilio
 from real_agent.app.seed import e164, seed_demo
 from real_agent.app.senders import Outgoing
 from real_agent.app.service import ActionError, Services, approve, llm_settings, reject
+from real_agent.app.migrate import prepare as prepare_db
 from real_agent.app.web_listings import mount as mount_listings
 from real_agent.app.worker import run_once, start_thread
 
@@ -74,7 +75,7 @@ TEMPLATES.env.filters["label"] = lambda s: (s or "").replace("_", " ")
 def create_app(cfg: AppConfig | None = None, services: Services | None = None, start_worker: bool | None = None) -> FastAPI:
     cfg = cfg or AppConfig.from_env()
     database = Database(cfg.database_url)
-    database.create_all()
+    prepare_db(database, cfg.database_url, cfg.auto_migrate)
     if cfg.dev_mode:
         with database.session() as db:
             if db.scalar(select(func.count()).select_from(Realtor)) == 0:

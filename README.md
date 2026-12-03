@@ -75,49 +75,63 @@ token. CRM API keys are stored encrypted with `APP_SECRET`.
 
 ## Going live
 
-Fill in `.env` (see `.env.example`), then:
+### Database
 
-1. `DEV_MODE=false`, a long random `APP_SECRET`, `APP_BASE_URL` set to the
-   public https URL, `DATABASE_URL` pointing at Postgres (Supabase works:
-   `pip install -e ".[postgres]"`).
-2. Run two processes from the Dockerfile image: the web service (default
-   command) and `real-agent worker` with `RUN_WORKER_IN_PROCESS=false`.
+The schema is managed with Alembic migrations in `src/real_agent/migrations/versions/`.
+
+- `real-agent migrate` applies pending migrations. The web service and worker also do this on
+  start (`AUTO_MIGRATE`, on by default); a Postgres advisory lock makes sure only one process
+  migrates at a time. Set `AUTO_MIGRATE=false` to run migrations yourself as a release step;
+  the app then refuses to start on an out-of-date schema.
+- `real-agent makemigration "add foo"` writes a new migration from model changes in `app/db.py`.
+  Read it before committing. **Any new table needs `ENABLE ROW LEVEL SECURITY`** (see 0002).
+- An old local database made before migrations existed is adopted automatically.
+
+Migration `0002` turns on row-level security for every table and revokes access from Supabase's
+`anon` and `authenticated` roles. The app connects as the table owner, so it's unaffected, but
+Supabase's auto-generated REST and GraphQL APIs can't read anything, even with the public key.
+
+**Supabase:** create a project, open **Connect > ORMs**, copy the Session pooler URL (port 5432)
+into `DATABASE_URL`, and start the app. Use the database password, not the anon or service key.
+
+**Local Postgres:** `docker compose up --build` runs Postgres, the web service and the worker.
+
+### Everything else
+
+1. `DEV_MODE=false`, a long random `APP_SECRET`, `APP_BASE_URL` set to the public https URL,
+   `DATABASE_URL` as above.
+2. Run two processes from the Dockerfile image: the web service (default command) and
+   `real-agent worker` with `RUN_WORKER_IN_PROCESS=false`.
 3. Postmark: point the inbound stream's webhook at
-   `https://USER:PASS@your-host/webhooks/postmark/inbound`. Each realtor
-   forwards leads to `<inbound-address>+<their hash>@...` (shown in Settings).
+   `https://USER:PASS@your-host/webhooks/postmark/inbound` and set `POSTMARK_INBOUND_ADDRESS`.
+   Each realtor forwards leads to `<inbound-address>+<their hash>@...` (shown in Settings).
+   Emails to vendors carry a Reply-To of `<inbound-address>+<hash>--q<quote>@...`, so vendor
+   replies come back already matched to their quote.
 4. Twilio: set the number's incoming-message webhook to
-   `https://your-host/webhooks/twilio/sms`. Register A2P 10DLC first.
+   `https://your-host/webhooks/twilio/sms`. Register A2P 10DLC first. Texts from a number on a
+   realtor's vendor list are read as vendor replies, everything else as leads.
 5. Each realtor sets their alert phone, sending address, text number and
    (optionally) Follow Up Boss key in Settings.
 
-## Listing coordinator (branch `listing-coordinator`)
+## Vendor replies
 
-Prep work for a listing, from signed to live on MLS, planned and kept on schedule. The
-coordinator drafts every vendor and seller message; the realtor sends or edits each one.
+Vendor emails and texts go to a vendor inbox, not the lead pipeline (`app/vendor_inbox.py`):
 
-| Page | What the realtor does there |
-| --- | --- |
-| `/listings` | Every listing with its projected go-live, reserve days (late / tight / on track) and what's waiting |
-| `/listings/new` | Address, seller, promised go-live, what the house needs → a dependency-aware plan + drafted quote requests |
-| `/listings/{id}` | Status strip (promised vs projected go-live, reserve, spend), messages waiting, quotes to decide, timeline |
-| `/listings/{id}/t/{task}` | Quotes side by side with their effect on the schedule, book one, ask more vendors, move the date |
-| `/actions` | "Needs you": every drafted quote request, booking, decline, reschedule and seller update, grouped by listing |
-| `/vendors` | The realtor's bench by trade; preferred vendors are asked first |
-| `/rules` | Approval rules: auto-book quotes at or under a dollar limit (optionally only if go-live stays on time, only preferred vendors), and send quote requests without review |
-| `/listings/{id}/checklist` | What this house needs: 18 optional items in 6 groups (inspections, repairs, paint and floors, cleaning, outside, staging and media), each with details sent to vendors |
-| `/listings/{id}/costs` | Per-item cost summary (quotes, booked, final invoice), totals, CSV download, and a drafted summary email to the seller |
+1. **Match** the reply to an open request or booking: the tagged Reply-To address, else the
+   vendor's only open request, else a listing address in the message, else Claude's pick
+   (always sent for review).
+2. **Read** it with Claude's `record_vendor_reply` tool: intent (quote, pass, confirm,
+   reschedule, question), price, earliest date, days, what's included, confidence.
+3. **Apply** when it's safe: a clear single price is recorded and the auto-book rule runs; a
+   pass marks the quote and asks other vendors if nobody is left; a booked vendor's confirmation
+   is logged; a question drafts a reply for the realtor to finish.
+4. **Review** everything else in **Needs you > Vendor replies to check**: price ranges, unclear
+   wording, a new price from a booked vendor, a booked vendor backing out, date changes, and
+   anything the worker failed to read after 3 tries. Nothing a vendor sends is ever dropped.
 
-Booking a vendor whose earliest date is late, or moving a task, pushes everything that depends on it;
-booked vendors downstream get a drafted reschedule note and the seller gets a drafted update if
-go-live moves. In dev mode each task page has **Dev: simulate vendor replies**, which also runs the
-auto-book rule on each reply.
-
-Auto-booking sends only the booking and the declines that go with it. Seller updates, reschedules
-and cost summaries always wait for the realtor. Each listing can override the limit (or turn it
-off) from its plan page.
-
-Code: `app/coordinator.py` (plan template, schedule, drafting), `app/web_listings.py` (routes),
-`app/seed_listings.py` (four demo listings in different states), `tests/test_listings.py`.
+Each task page shows the full conversation with each vendor. In dev mode, **Dev: send a vendor
+reply through the real inbox** on a task page pushes a typed message through the real webhook
+code and worker.
 
 ## Command line
 
@@ -127,11 +141,12 @@ The original CLI still works on the bundled sample files:
 real-agent --today 2026-12-01 brief | stale | pipeline
 real-agent --today 2026-12-01 contact "Linda Park"
 real-agent --today 2026-12-01 inbox [--mode auto_safe]
-real-agent serve | worker | initdb | seed
+real-agent serve | worker | migrate | makemigration "msg" | seed
 ```
 
 ## Tests
 
 ```bash
-pytest     # 64 tests, no network, no keys
+pytest     # 82 tests, no network, no keys
+TEST_DATABASE_URL=postgresql://...  pytest tests/test_migrations.py   # also on a throwaway Postgres
 ```

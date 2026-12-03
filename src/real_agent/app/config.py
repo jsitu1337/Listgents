@@ -41,6 +41,7 @@ class AppConfig:
     app_secret: str = ""
     database_url: str = "sqlite:///./.real_agent/real.db"
     run_worker_in_process: bool = True
+    auto_migrate: bool = True  # apply pending migrations on start; off = refuse to start on an old schema
     timezone: str = "America/Los_Angeles"  # how times are shown in the app
 
     # --- Claude -------------------------------------------------------
@@ -82,6 +83,7 @@ class AppConfig:
             app_secret=_env("APP_SECRET"),
             database_url=_env("DATABASE_URL", "sqlite:///./.real_agent/real.db"),
             run_worker_in_process=_flag("RUN_WORKER_IN_PROCESS", dev),
+            auto_migrate=_flag("AUTO_MIGRATE", True),
             timezone=_env("APP_TIMEZONE", "America/Los_Angeles"),
             anthropic_api_key=_env("ANTHROPIC_API_KEY"),
             model=_env("REAL_AGENT_MODEL", "claude-sonnet-5-5"),
@@ -109,9 +111,10 @@ class AppConfig:
             path = self.database_url.removeprefix("sqlite:///")
             if path and path != ":memory:":
                 Path(path).parent.mkdir(parents=True, exist_ok=True)
-        if self.database_url.startswith("postgres://"):
-            # Supabase and Heroku-style URLs; SQLAlchemy wants postgresql://
-            self.database_url = "postgresql://" + self.database_url.removeprefix("postgres://")
+        # Supabase and Heroku-style URLs; use the psycopg 3 driver.
+        for prefix in ("postgres://", "postgresql://"):
+            if self.database_url.startswith(prefix):
+                self.database_url = "postgresql+psycopg://" + self.database_url.removeprefix(prefix)
 
     # --- which parts are live -----------------------------------------
     @property

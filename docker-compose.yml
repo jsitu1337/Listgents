@@ -1,0 +1,38 @@
+# Local production-like stack: Postgres + web + worker.
+#   docker compose up --build        then open http://localhost:8000/login
+# Uses .env for keys (copy .env.example). DATABASE_URL here points at the bundled Postgres;
+# for Supabase, delete the db service and set DATABASE_URL in .env instead.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: real
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      retries: 20
+
+  web:
+    build: .
+    env_file: [{path: .env, required: false}]
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/real
+      RUN_WORKER_IN_PROCESS: "false"
+    ports: ["8000:8000"]
+    depends_on: {db: {condition: service_healthy}}
+
+  worker:
+    build: .
+    command: real-agent worker
+    env_file: [{path: .env, required: false}]
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/real
+      RUN_WORKER_IN_PROCESS: "false"
+    depends_on: {db: {condition: service_healthy}}
+    restart: unless-stopped
+
+volumes:
+  pgdata:
