@@ -230,7 +230,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg, svc, database) -> N
     # --- public legal pages (Twilio and app stores link here) ------------------------------
     def legal_ctx():
         return {"legal": {"name": cfg.legal_name, "email": cfg.support_email, "state": cfg.governing_state,
-                          "version": acct.TERMS_VERSION}}
+                          "version": acct.TERMS_VERSION},
+                "site": (cfg.app_base_url or "https://listgents.com").rstrip("/")}
 
     @app.get("/terms", response_class=HTMLResponse)
     def terms(request: Request):
