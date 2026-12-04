@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
 from listgents.app import secrets as sec
+from listgents.app import web_seo as seo
 from listgents.app.db import PilotRequest, Realtor, log_event
 
 STATIC = Path(__file__).parent / "static"
@@ -32,6 +33,7 @@ CALENDLY = "https://calendly.com/jsitu-ca/30min"
 
 def mount(app: FastAPI, *, render, cfg, database, session_cookie: str, svc=None) -> None:
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    seo.mount(app, cfg=cfg, demo_videos=DEMO_VIDEOS)
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon():
@@ -49,6 +51,8 @@ def mount(app: FastAPI, *, render, cfg, database, session_cookie: str, svc=None)
 
     def page(request: Request, **ctx):
         return render(request, "landing.html", {"volumes": VOLUMES, "demo": DEMO_VIDEOS, "calendly": CALENDLY,
+                                                "faqs": seo.FAQS, "site": seo.base_url(cfg),
+                                                "jsonld": seo.structured_data(cfg, DEMO_VIDEOS),
                                                 "legal_name": cfg.legal_name, **ctx})
 
     @app.get("/", response_class=HTMLResponse)
