@@ -74,7 +74,7 @@ def test_demo_videos_on_page_and_streamable(tmp_path):
     from listgents.app.web import create_app
     c = TestClient(create_app(AppConfig(database_url=f"sqlite:///{tmp_path}/d.db"), start_worker=False))
     page = c.get("/").text
-    assert 'id="demo"' in page and 'href="#demo" data-play' in page and "drive.google.com" not in page
+    assert page.count('id="demo"') == 1 and "data-play" not in page and "drive.google.com" not in page
     assert "calendly.com/jsitu-ca" in page
     for v in ("listgents-overview.mp4", "listgents-walkthrough.mp4"):
         assert v in page

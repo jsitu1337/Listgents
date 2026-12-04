@@ -74,11 +74,11 @@ header.top.scrolled{border-bottom-color:var(--line)}
 .step .n{font:600 15px/1 var(--serif);width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--accentbg);color:var(--accent);margin-bottom:18px}
 .step h3{font-size:21px;line-height:1.2;margin-bottom:8px}
 .step p{margin:0;color:var(--soft);font-size:15.5px}
-.demo{margin-top:40px;max-width:980px;margin-left:auto;margin-right:auto}
+.demo{margin:48px auto 0;max-width:1080px}
 .tabs{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--sunk);border:1px solid var(--line);margin-bottom:18px}
 .tabs button{font:600 14.5px/1 inherit;font-family:inherit;padding:11px 18px;border-radius:9px;border:0;background:transparent;color:var(--soft);cursor:pointer}
 .tabs button[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(23,32,28,.12)}
-.player{position:relative;border-radius:18px;overflow:hidden;background:#0e1512;box-shadow:0 30px 60px -30px rgba(23,32,28,.45);aspect-ratio:16/9}
+.player{position:relative;border-radius:18px;overflow:hidden;background:#0e1512;box-shadow:0 40px 80px -30px rgba(23,32,28,.4),0 2px 6px rgba(23,32,28,.06);aspect-ratio:16/9}
 .player video{display:block;width:100%;height:100%}
 .demo .cap{color:var(--soft);font-size:15px;margin:14px 0 0;text-align:center}
 
@@ -172,7 +172,6 @@ footer .links{display:flex;gap:20px;margin-left:auto}
     <a class="brand" href="/" aria-label="Listgents home"><i></i>Listgents</a>
     <nav aria-label="Page sections">
       <a href="#how">How it works</a>
-      <a href="#demo">Demo</a>
       <a href="#features">Features</a>
       <a href="#rules">Your rules</a>
       <a href="#faq">FAQ</a>
@@ -192,16 +191,19 @@ footer .links{display:flex;gap:20px;margin-left:auto}
     <p class="lead">Listgents gets vendor quotes, books the ones that keep your go-live date, chases the replies and keeps your seller posted. You approve what goes out.</p>
     <div class="ctas">
       <a class="btn" href="#pilot">Try it free on your next listing</a>
-      <a class="btn ghost" href="#demo" data-play>▶&nbsp; Watch the 1-minute demo</a>
     </div>
     <div class="fine"><span>Free for your first listing</span><span>No card needed</span><span>Works with your own vendors</span></div>
-    <div class="shot">
-      <div class="frame"><div class="chrome"><i></i><i></i><i></i></div>
-        <img src="/static/landing/dashboard.webp" width="1800" height="1265" alt="Listgents' listings dashboard: each listing's go-live date, tasks done, prep spend and what needs the agent next.">
+    <div class="demo" id="demo">
+      <div class="tabs" role="tablist" aria-label="Demo videos">
+        {% for v in demo %}<button type="button" role="tab" id="tab-{{ v.key }}" aria-controls="demo-player"
+          aria-selected="{{ 'true' if loop.first else 'false' }}" data-src="{{ v.src }}" data-poster="{{ v.poster }}"
+          data-title="{{ v.title }}">{{ v.tab }}</button>{% endfor %}
       </div>
-      <div class="float f1"><span class="ic">💬</span><span><b>Marco replied</b>$3,200 · can start Mon, Dec 8</span></div>
-      <div class="float f2"><span class="ic">✅</span><span><b>Painter booked</b>Under your limit, go-live holds</span></div>
-      <div class="float f3"><span class="ic">📅</span><span><b>Go-live Dec 15</b>On track · 1 reserve day</span></div>
+      <div class="player" id="demo-player" role="tabpanel" aria-labelledby="tab-{{ demo[0].key }}">
+        <video controls playsinline preload="none" poster="{{ demo[0].poster }}" aria-label="{{ demo[0].title }}">
+          <source src="{{ demo[0].src }}" type="video/mp4">
+        </video>
+      </div>
     </div>
   </div>
 </section>
@@ -225,25 +227,6 @@ footer .links{display:flex;gap:20px;margin-left:auto}
   </div>
 </section>
 
-<section id="demo" class="tight" style="padding-top:0">
-  <div class="wrap" style="text-align:center">
-    <p class="eyebrow">See it in action</p>
-    <h2>Watch Listgents prep a listing.</h2>
-    <div class="demo">
-      <div class="tabs" role="tablist" aria-label="Demo videos">
-        {% for v in demo %}<button type="button" role="tab" id="tab-{{ v.key }}" aria-controls="demo-player"
-          aria-selected="{{ 'true' if loop.first else 'false' }}" data-src="{{ v.src }}" data-poster="{{ v.poster }}"
-          data-title="{{ v.title }}">{{ v.tab }}</button>{% endfor %}
-      </div>
-      <div class="player" id="demo-player" role="tabpanel" aria-labelledby="tab-{{ demo[0].key }}">
-        <video controls playsinline preload="none" poster="{{ demo[0].poster }}" aria-label="{{ demo[0].title }}">
-          <source src="{{ demo[0].src }}" type="video/mp4">
-        </video>
-      </div>
-      <p class="cap">Each video is one minute. Want the real thing? <a href="#pilot">Try it free on your next listing</a> or <a href="{{ calendly }}" target="_blank" rel="noopener">book a 15-minute call</a>.</p>
-    </div>
-  </div>
-</section>
 <script>
 (() => {
   const panel = document.getElementById('demo-player'), video = panel.querySelector('video');
@@ -264,11 +247,6 @@ footer .links{display:flex;gap:20px;margin-left:auto}
       if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); show(n, false); }
     });
   });
-  document.querySelectorAll('[data-play]').forEach(a => a.addEventListener('click', e => {
-    e.preventDefault();
-    document.getElementById('demo').scrollIntoView({behavior: 'smooth', block: 'start'});
-    show(tabs[0], true);
-  }));
 })();
 </script>
 
