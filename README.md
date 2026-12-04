@@ -11,9 +11,11 @@ dummy mode, so the whole system runs locally with fake data:
 | Missing key | What happens instead |
 | --- | --- |
 | `ANTHROPIC_API_KEY` | A rule-based stand-in answers the same calls Claude would (crude, but every path works) |
-| `POSTMARK_SERVER_TOKEN` | Emails are logged to the outbox on the Dev page, not sent |
+| `RESEND_API_KEY` (or `POSTMARK_SERVER_TOKEN`) | Emails are logged to the outbox on the Dev page, not sent |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` | Texts are logged to the outbox, not sent |
-| `POSTMARK_INBOUND_USER` / `PASSWORD` | Inbound email webhook is accepted without auth (dev mode only) |
+| `RESEND_WEBHOOK_SECRET` | Resend's inbound webhook is accepted unsigned (dev mode only; refused in production) |
+| `POSTMARK_INBOUND_USER` / `PASSWORD` | Postmark's inbound webhook is accepted without auth (dev mode only) |
+| `NOTIFY_EMAIL` | Early-access requests are saved but nobody is emailed |
 | `TWILIO_AUTH_TOKEN` | Inbound text webhook is accepted without a signature (dev mode only) |
 | `FOLLOWUPBOSS_SYSTEM` | Contacts come from Listgents' own database |
 
@@ -102,7 +104,13 @@ into `DATABASE_URL`, and start the app. Use the database password, not the anon 
    `DATABASE_URL` as above.
 2. Run two processes from the Dockerfile image: the web service (default command) and
    `listgents worker` with `RUN_WORKER_IN_PROCESS=false`.
-3. Postmark: point the inbound stream's webhook at
+3. Email, with Resend (preferred) or Postmark. Resend: verify your domain, set
+   `RESEND_API_KEY` and `DEFAULT_FROM_EMAIL` (an address on that domain), add a webhook for
+   `email.received` pointing at `https://your-host/webhooks/resend`, and set
+   `RESEND_WEBHOOK_SECRET` (the webhook's `whsec_...` signing secret) and
+   `RESEND_INBOUND_ADDRESS` (e.g. `reply@<id>.resend.app`). An agent's own address on another
+   domain is sent as "Name via Listgents <DEFAULT_FROM_EMAIL>" with Reply-To set, since Resend
+   only sends from verified domains. Postmark instead: point the inbound stream's webhook at
    `https://USER:PASS@your-host/webhooks/postmark/inbound` and set `POSTMARK_INBOUND_ADDRESS`.
    Each realtor forwards leads to `<inbound-address>+<their hash>@...` (shown in Settings).
    Emails to vendors carry a Reply-To of `<inbound-address>+<hash>--q<quote>@...`, so vendor

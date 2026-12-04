@@ -7,6 +7,7 @@ with provider "dry_run" and status "logged" so it shows up in the dev outbox.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from email.utils import formataddr, parseaddr
 
 import httpx
 from sqlalchemy import select
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from listgents.app.config import AppConfig
 from listgents.app.db import Channel, MessageOut, Realtor, log_event
+from listgents.app.resend_email import ResendClient
 
 POSTMARK_URL = "https://api.postmarkapp.com/email"
 TWILIO_URL = "https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
@@ -76,9 +78,11 @@ class TwilioClient:
 class Outbox:
     """Chooses the provider for each message and records the result."""
 
-    def __init__(self, cfg: AppConfig, postmark: PostmarkClient | None = None, twilio: TwilioClient | None = None):
+    def __init__(self, cfg: AppConfig, postmark: PostmarkClient | None = None, twilio: TwilioClient | None = None,
+                 resend: ResendClient | None = None):
         self.cfg = cfg
-        self.postmark = postmark or (PostmarkClient(cfg.postmark_server_token) if cfg.email_send_live else None)
+        self.resend = resend or (ResendClient(cfg.resend_api_key) if cfg.resend_api_key else None)
+        self.postmark = postmark or (PostmarkClient(cfg.postmark_server_token) if cfg.postmark_server_token else None)
         self.twilio = twilio or (TwilioClient(cfg.twilio_account_sid, cfg.twilio_auth_token,
                                               cfg.twilio_messaging_service_sid) if cfg.sms_send_live else None)
 
@@ -91,7 +95,9 @@ class Outbox:
         if msg.channel == "email":
             msg.from_ = msg.from_ or self._channel(db, realtor.id, "email_from") or self.cfg.default_from_email
             msg.reply_to = msg.reply_to or realtor.email
-            client = self.postmark
+            client = self.resend or self.postmark
+            if client is self.resend and client is not None:
+                msg.from_ = self.verified_from(msg.from_, realtor.name)
         else:
             msg.from_ = msg.from_ or self._channel(db, realtor.id, "sms_number")
             client = self.twilio
@@ -102,15 +108,42 @@ class Outbox:
         if realtor.deletion_requested_at and purpose not in ACCOUNT_PURPOSES:
             row.status, row.error = "failed", "Account is scheduled for deletion; nothing is sent for it."
         elif client is not None:
-            row.provider = "postmark" if msg.channel == "email" else "twilio"
+            row.provider = ("resend" if client is self.resend else "postmark") if msg.channel == "email" else "twilio"
             try:
                 row.provider_id = client.send(msg)
                 row.status = "sent"
             except Exception as e:  # recorded, surfaced to the caller
                 row.status = "failed"
                 row.error = str(e)[:500]
+        row.from_ = msg.from_
         db.add(row)
         db.flush()
         log_event(db, f"message_{row.status}", "system", realtor.id, inquiry_id,
                   message_id=row.id, purpose=purpose, channel=msg.channel, provider=row.provider, to=msg.to)
         return row
+
+    def verified_from(self, from_: str | None, name: str) -> str:
+        """Resend only sends from a verified domain. An agent's own address (say @gmail.com)
+        becomes "Alex Rivera via Listgents <hello@listgents.com>"; replies still reach the
+        agent or the app through Reply-To."""
+        default = self.cfg.default_from_email
+        if not default:
+            return from_ or ""
+        domain = parseaddr(default)[1].rpartition("@")[2].lower()
+        addr = parseaddr(from_ or "")[1]
+        if addr and addr.rpartition("@")[2].lower() == domain:
+            return from_
+        return formataddr((f"{name} via Listgents", parseaddr(default)[1]))
+
+    def send_system(self, to: str, subject: str, body: str) -> str:
+        """A message from Listgents itself, not on behalf of an agent (e.g. to the founder).
+        Returns "sent", "failed: ..." or "logged" when email isn't connected."""
+        client = self.resend or self.postmark
+        if client is None or not to:
+            return "logged"
+        msg = Outgoing("email", to, body, subject, formataddr(("Listgents", parseaddr(self.cfg.default_from_email)[1])))
+        try:
+            client.send(msg)
+            return "sent"
+        except Exception as e:
+            return f"failed: {str(e)[:200]}"

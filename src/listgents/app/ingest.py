@@ -117,6 +117,11 @@ def _received_at(date_header: str | None) -> datetime:
             return dt
         except Exception:
             pass
+        try:  # ISO 8601, as Resend sends it ("2026-04-03T22:13:42.674Z")
+            dt = datetime.fromisoformat(date_header.replace("Z", "+00:00"))
+            return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+        except Exception:
+            pass
     return now()
 
 

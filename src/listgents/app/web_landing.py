@@ -26,7 +26,7 @@ DEMO_VIDEOS = {
 CALENDLY = "https://calendly.com/jsitu-ca/30min"
 
 
-def mount(app: FastAPI, *, render, cfg, database, session_cookie: str) -> None:
+def mount(app: FastAPI, *, render, cfg, database, session_cookie: str, svc=None) -> None:
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     def signed_in(request: Request) -> bool:
@@ -67,6 +67,7 @@ def mount(app: FastAPI, *, render, cfg, database, session_cookie: str) -> None:
         with database.session() as db:
             email = vals["email"].lower()
             row = db.scalar(select(PilotRequest).where(PilotRequest.email == email))
+            is_new = row is None
             if row is None:
                 row = PilotRequest(email=email)
                 db.add(row)
@@ -78,4 +79,11 @@ def mount(app: FastAPI, *, render, cfg, database, session_cookie: str) -> None:
             log_event(db, "pilot_requested", f"pilot:{row.id}", None, None, brokerage=row.brokerage,
                       listings=row.listings_per_year)
             db.commit()
+            if is_new and svc is not None and cfg.notify_email:
+                lines = [f"{k.replace('_', ' ').title()}: {getattr(row, k)}" for k in
+                         ("name", "email", "brokerage", "city", "listings_per_year", "phone", "note") if getattr(row, k)]
+                status = svc.outbox.send_system(cfg.notify_email, f"New early-access request: {row.name}",
+                                                "Someone asked for early access on listgents.com.\n\n" + "\n".join(lines))
+                log_event(db, "pilot_notified", f"pilot:{row.id}", None, None, status=status)
+                db.commit()
         return RedirectResponse("/?sent=1#pilot", status_code=303)
