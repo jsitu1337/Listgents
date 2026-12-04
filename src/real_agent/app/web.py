@@ -35,6 +35,7 @@ from real_agent.app.service import ActionError, Services, approve, llm_settings,
 from real_agent.app.migrate import prepare as prepare_db
 from real_agent.app.web_account import TABS as ACCOUNT_TABS
 from real_agent.app.web_account import mount as mount_account
+from real_agent.app.web_landing import mount as mount_landing
 from real_agent.app.web_listings import mount as mount_listings
 from real_agent.app.web_mobile import mount as mount_mobile
 from real_agent.app.web_onboarding import mount as mount_onboarding
@@ -253,10 +254,6 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         return resp
 
     # --- approval app ----------------------------------------------------------
-    @app.get("/")
-    def home():
-        return RedirectResponse("/listings", status_code=303)
-
     @app.get("/inbox", response_class=HTMLResponse)
     def inbox(request: Request, status: str = "pending", ctx=Depends(current)):
         realtor, csrf, db = ctx
@@ -446,6 +443,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
 
     mount_listings(app, current=current, render=render, check_csrf=check_csrf, svc=svc, cfg=cfg, database=database)
     mount_onboarding(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg)
+    mount_landing(app, render=render, cfg=cfg, database=database, session_cookie=SESSION_COOKIE)
     mount_account(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg, svc=svc, database=database)
     mount_mobile(app, render=render, svc=svc, cfg=cfg, database=database)
     return app

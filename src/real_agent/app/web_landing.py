@@ -1,0 +1,81 @@
+"""The public landing page at /, and its early-access form.
+
+Signed-in agents skip it and go straight to their listings. "Sign in" goes to /login.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import select
+
+from real_agent.app import secrets as sec
+from real_agent.app.db import PilotRequest, Realtor, log_event
+
+STATIC = Path(__file__).parent / "static"
+VOLUMES = ["1–5", "6–15", "16–40", "40+"]
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+DEMO_VIDEOS = {
+    "animated": "https://drive.google.com/file/d/1S_V60cnIXZAZyR9C8F6Ttnr8m_E_WJ9w/view?usp=sharing",
+    "walkthrough": "https://drive.google.com/file/d/1Iv4u98DPFD4lE1x-XAIuzFaI4gDYo_VW/view?usp=sharing",
+}
+CALENDLY = "https://calendly.com/jsitu-ca/30min"
+
+
+def mount(app: FastAPI, *, render, cfg, database, session_cookie: str) -> None:
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+    def signed_in(request: Request) -> bool:
+        token = request.cookies.get(session_cookie, "")
+        data = sec.verify(cfg.app_secret, "session", token) if token else None
+        if not data:
+            return False
+        with database.session() as db:
+            r = db.get(Realtor, data["rid"])
+            return r is not None and data.get("e", 0) == (r.session_epoch or 0)
+
+    def page(request: Request, **ctx):
+        return render(request, "landing.html", {"volumes": VOLUMES, "demo": DEMO_VIDEOS, "calendly": CALENDLY,
+                                                "legal_name": cfg.legal_name, **ctx})
+
+    @app.get("/", response_class=HTMLResponse)
+    def landing(request: Request):
+        if signed_in(request):
+            return RedirectResponse("/listings", status_code=303)
+        return page(request, sent=request.query_params.get("sent") == "1")
+
+    @app.post("/pilot", response_class=HTMLResponse)
+    async def pilot(request: Request):
+        form = await request.form()
+        if (form.get("website") or "").strip():  # honeypot: people never see this field
+            return RedirectResponse("/?sent=1#pilot", status_code=303)
+        vals = {k: (form.get(k) or "").strip() for k in
+                ("name", "email", "brokerage", "city", "listings_per_year", "phone", "note")}
+        errors = []
+        if not vals["name"]:
+            errors.append("Add your name.")
+        if not EMAIL.match(vals["email"]):
+            errors.append("Add an email we can reach you at.")
+        if vals["listings_per_year"] and vals["listings_per_year"] not in VOLUMES:
+            vals["listings_per_year"] = ""
+        if errors:
+            return page(request, errors=errors, form=vals)
+        with database.session() as db:
+            email = vals["email"].lower()
+            row = db.scalar(select(PilotRequest).where(PilotRequest.email == email))
+            if row is None:
+                row = PilotRequest(email=email)
+                db.add(row)
+            row.name = vals["name"][:120]
+            for k, n in (("brokerage", 160), ("city", 120), ("listings_per_year", 16), ("phone", 32)):
+                setattr(row, k, vals[k][:n] or None)
+            row.note = vals["note"][:2000] or None
+            db.flush()
+            log_event(db, "pilot_requested", f"pilot:{row.id}", None, None, brokerage=row.brokerage,
+                      listings=row.listings_per_year)
+            db.commit()
+        return RedirectResponse("/?sent=1#pilot", status_code=303)
