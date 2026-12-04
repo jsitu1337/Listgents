@@ -53,3 +53,16 @@ def test_pilot_form_validates_and_ignores_bots(tmp_path):
     c.post("/pilot", data={"name": "Bot", "email": "bot@example.com", "website": "spam.example"})
     with app.state.db.session() as s:
         assert s.scalars(select(PilotRequest)).all() == []
+
+
+def test_favicon_served_and_linked(tmp_path):
+    from fastapi.testclient import TestClient
+    from listgents.app.config import AppConfig
+    from listgents.app.web import create_app
+    c = TestClient(create_app(AppConfig(database_url=f"sqlite:///{tmp_path}/f.db"), start_worker=False))
+    r = c.get("/favicon.ico")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/x-icon"
+    for path in ("/static/brand/icon.svg", "/static/brand/icon-32.png", "/static/brand/apple-touch-icon.png"):
+        assert c.get(path).status_code == 200, path
+    for page in ("/", "/login", "/terms"):
+        assert 'href="/static/brand/icon.svg"' in c.get(page).text, page

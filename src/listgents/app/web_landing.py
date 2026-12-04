@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
@@ -28,6 +28,11 @@ CALENDLY = "https://calendly.com/jsitu-ca/30min"
 
 def mount(app: FastAPI, *, render, cfg, database, session_cookie: str, svc=None) -> None:
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return FileResponse(STATIC / "brand" / "favicon.ico", media_type="image/x-icon",
+                            headers={"Cache-Control": "public, max-age=604800"})
 
     def signed_in(request: Request) -> bool:
         token = request.cookies.get(session_cookie, "")
