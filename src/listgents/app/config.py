@@ -63,6 +63,14 @@ class AppConfig:
     postmark_inbound_address: str = ""
     default_from_email: str = ""
 
+    # --- Resend (email in and out; preferred over Postmark when its key is set) ------
+    resend_api_key: str = ""
+    resend_webhook_secret: str = ""  # whsec_... from the webhook's page in Resend
+    # Where vendor replies land, e.g. "reply@abc123.resend.app" or "reply@in.listgents.com".
+    # Each realtor's address becomes "reply+<hash>@...".
+    resend_inbound_address: str = ""
+    notify_email: str = ""  # you: gets an email for each early-access request
+
     # --- Twilio (texts in and out) --------------------------------------
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
@@ -102,6 +110,10 @@ class AppConfig:
             postmark_inbound_password=_env("POSTMARK_INBOUND_PASSWORD"),
             postmark_inbound_address=_env("POSTMARK_INBOUND_ADDRESS"),
             default_from_email=_env("DEFAULT_FROM_EMAIL"),
+            resend_api_key=_env("RESEND_API_KEY"),
+            resend_webhook_secret=_env("RESEND_WEBHOOK_SECRET"),
+            resend_inbound_address=_env("RESEND_INBOUND_ADDRESS"),
+            notify_email=_env("NOTIFY_EMAIL"),
             twilio_account_sid=_env("TWILIO_ACCOUNT_SID"),
             twilio_auth_token=_env("TWILIO_AUTH_TOKEN"),
             twilio_messaging_service_sid=_env("TWILIO_MESSAGING_SERVICE_SID"),
@@ -133,7 +145,18 @@ class AppConfig:
 
     @property
     def email_send_live(self) -> bool:
-        return bool(self.postmark_server_token)
+        return bool(self.resend_api_key or self.postmark_server_token)
+
+    @property
+    def email_provider(self) -> str:
+        """resend | postmark | dry_run"""
+        if self.resend_api_key:
+            return "resend"
+        return "postmark" if self.postmark_server_token else "dry_run"
+
+    @property
+    def inbound_address(self) -> str:
+        return self.resend_inbound_address or self.postmark_inbound_address
 
     @property
     def sms_send_live(self) -> bool:
@@ -151,12 +174,12 @@ class AppConfig:
         return [
             {"name": "Claude (triage and drafting)", "live": self.llm_live,
              "dummy": "Rule-based mock model, no API calls", "needs": "ANTHROPIC_API_KEY"},
-            {"name": "Email sending (Postmark)", "live": self.email_send_live,
-             "dummy": "Logged to the outbox, not sent", "needs": "POSTMARK_SERVER_TOKEN, DEFAULT_FROM_EMAIL"},
+            {"name": f"Email sending ({'Resend' if self.resend_api_key else 'Postmark'})", "live": self.email_send_live,
+             "dummy": "Logged to the outbox, not sent", "needs": "RESEND_API_KEY, DEFAULT_FROM_EMAIL"},
             {"name": "Text sending (Twilio)", "live": self.sms_send_live,
              "dummy": "Logged to the outbox, not sent", "needs": "TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN"},
-            {"name": "Inbound email webhook auth", "live": self.postmark_webhook_auth,
-             "dummy": "Accepted without auth (dev mode only)", "needs": "POSTMARK_INBOUND_USER, POSTMARK_INBOUND_PASSWORD"},
+            {"name": "Inbound email webhook auth", "live": bool(self.resend_webhook_secret) or self.postmark_webhook_auth,
+             "dummy": "Accepted without auth (dev mode only)", "needs": "RESEND_WEBHOOK_SECRET"},
             {"name": "Inbound text webhook signature", "live": self.twilio_webhook_auth,
              "dummy": "Accepted without signature (dev mode only)", "needs": "TWILIO_AUTH_TOKEN"},
             {"name": "Follow Up Boss system headers", "live": bool(self.followupboss_system),
@@ -164,7 +187,7 @@ class AppConfig:
         ]
 
     def inbound_address_for(self, mailbox_hash: str) -> str:
-        if not self.postmark_inbound_address or "@" not in self.postmark_inbound_address:
-            return f"leads+{mailbox_hash}@inbound.example (set POSTMARK_INBOUND_ADDRESS)"
-        local, domain = self.postmark_inbound_address.split("@", 1)
+        if not self.inbound_address or "@" not in self.inbound_address:
+            return f"leads+{mailbox_hash}@inbound.example (set RESEND_INBOUND_ADDRESS)"
+        local, domain = self.inbound_address.split("@", 1)
         return f"{local}+{mailbox_hash}@{domain}"

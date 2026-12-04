@@ -95,7 +95,7 @@ def split_hash(mailbox_hash: str | None) -> tuple[str | None, str | None]:
 
 def reply_address(db: Session, cfg, realtor_id: str, quote_id: str | None) -> str | None:
     """Reply-To for a vendor email, so the answer comes back tagged with its quote."""
-    if not quote_id or not cfg.postmark_inbound_address:
+    if not quote_id or not cfg.inbound_address:
         return None
     ch = db.scalar(select(Channel).where(Channel.realtor_id == realtor_id, Channel.kind == "email_inbound"))
     return cfg.inbound_address_for(reply_tag(ch.value, quote_id)) if ch else None

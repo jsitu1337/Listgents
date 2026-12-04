@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 
 from listgents.agent import PRESETS, RealtorAgent
 from listgents.app import account as acct
+from listgents.app import resend_email
 from listgents.app import secrets as sec
 from listgents.app.config import AppConfig
 from listgents.app.crm import connector_for
@@ -197,6 +198,36 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         # Always 200 for handled cases so Postmark doesn't retry a duplicate or an unknown address.
         return {"ok": True, "status": result.status, "inquiry_id": result.inquiry_id}
 
+    @app.post("/webhooks/resend")
+    async def resend_inbound(request: Request, db=Depends(get_db)):
+        body = await request.body()
+        if cfg.resend_webhook_secret:
+            if not resend_email.verify_webhook(cfg.resend_webhook_secret, request.headers, body):
+                raise HTTPException(status_code=401)
+        elif not cfg.dev_mode:
+            raise HTTPException(status_code=401, detail="Resend webhook secret is not configured.")
+        try:
+            event = json.loads(body)
+        except Exception:
+            raise HTTPException(status_code=400, detail="Expected JSON.")
+        if event.get("type") != "email.received":
+            return {"ok": True, "status": "ignored"}  # delivery events etc.: nothing to do yet
+        data = event.get("data") or {}
+        client = svc.outbox.resend
+        if client is not None and data.get("email_id"):
+            try:
+                email = client.get_received(data["email_id"])
+            except Exception as e:
+                # A non-2xx makes Resend retry later, which is what we want if the fetch failed.
+                log_event(db, "resend_fetch_failed", "webhook", None, None, email_id=data.get("email_id"),
+                          error=str(e)[:200])
+                db.commit()
+                raise HTTPException(status_code=502, detail="Could not fetch the email from Resend.")
+        else:  # dev mode without a key: use what the event carries
+            email = {**data, "id": data.get("email_id")}
+        result = ingest_postmark(db, resend_email.to_inbound_payload(email, cfg.inbound_address), provider="resend")
+        return {"ok": True, "status": result.status, "inquiry_id": result.inquiry_id}
+
     @app.post("/webhooks/twilio/sms")
     async def twilio_sms(request: Request, db=Depends(get_db)):
         form = {k: v for k, v in (await request.form()).items()}
@@ -319,7 +350,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
             "realtor": realtor, "csrf": csrf, "channels": channels, "crm": crm, "key_mask": key_mask, "saved": saved,
             "forward_to": cfg.inbound_address_for(channels.get("email_inbound", "")),
             "sms_webhook": f"{cfg.app_base_url}/webhooks/twilio/sms",
-            "email_webhook": f"{cfg.app_base_url}/webhooks/postmark/inbound"})
+            "email_webhook": f"{cfg.app_base_url}/webhooks/" + ("resend" if cfg.resend_api_key else "postmark/inbound")})
 
     @app.post("/settings")
     def settings_save(request: Request, ctx=Depends(current), csrf_token: str = Form(...),
@@ -443,7 +474,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
 
     mount_listings(app, current=current, render=render, check_csrf=check_csrf, svc=svc, cfg=cfg, database=database)
     mount_onboarding(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg)
-    mount_landing(app, render=render, cfg=cfg, database=database, session_cookie=SESSION_COOKIE)
+    mount_landing(app, render=render, cfg=cfg, database=database, session_cookie=SESSION_COOKIE, svc=svc)
     mount_account(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg, svc=svc, database=database)
     mount_mobile(app, render=render, svc=svc, cfg=cfg, database=database)
     return app
