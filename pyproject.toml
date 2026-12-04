@@ -12,6 +12,9 @@ dependencies = [
     "anthropic>=0.40",
     "python-dotenv>=1.0",
     "fastapi>=0.110",
+    # FastAPI 0.165 calls opentelemetry._logs.get_logger() positionally; 1.46 made those
+    # arguments keyword-only and every request 500s. Lift once FastAPI catches up.
+    "opentelemetry-api<1.46",
     "uvicorn>=0.29",
     "sqlalchemy>=2.0",
     "jinja2>=3.1",
