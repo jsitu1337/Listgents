@@ -6,11 +6,11 @@ from datetime import date, timedelta
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from real_agent.app import coordinator as co
-from real_agent.app.config import AppConfig
-from real_agent.app.db import Action, CoordListing, CoordTask, Database, MessageOut, Quote, Realtor
-from real_agent.app.seed import seed_demo
-from real_agent.app.web import create_app
+from listgents.app import coordinator as co
+from listgents.app.config import AppConfig
+from listgents.app.db import Action, CoordListing, CoordTask, Database, MessageOut, Quote, Realtor
+from listgents.app.seed import seed_demo
+from listgents.app.web import create_app
 
 TODAY = date.today()
 
@@ -157,7 +157,7 @@ def test_create_listing_form(tmp_path):
 
 class _Svc:
     def __init__(self):
-        from real_agent.app.senders import Outbox
+        from listgents.app.senders import Outbox
         cfg = AppConfig(database_url="sqlite://")
         self.outbox = Outbox(cfg)
 

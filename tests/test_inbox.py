@@ -5,16 +5,16 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from real_agent.config import Settings
-from real_agent.connectors import JsonCRMConnector
-from real_agent.inbox import load_inquiries
-from real_agent.inbox.context import load_realtor_profile, match_contact, match_listing
-from real_agent.inbox.parsers import RawEmail, RawSMS, detect_source, parse_email, parse_sms
-from real_agent.inbox.pipeline import InquiryPipeline
-from real_agent.inbox.policy import decide, scan
-from real_agent.inbox.queue import ApprovalQueue, DryRunSender
-from real_agent.inbox.replies import Draft
-from real_agent.inbox.triage import Triage
+from listgents.config import Settings
+from listgents.connectors import JsonCRMConnector
+from listgents.inbox import load_inquiries
+from listgents.inbox.context import load_realtor_profile, match_contact, match_listing
+from listgents.inbox.parsers import RawEmail, RawSMS, detect_source, parse_email, parse_sms
+from listgents.inbox.pipeline import InquiryPipeline
+from listgents.inbox.policy import decide, scan
+from listgents.inbox.queue import ApprovalQueue, DryRunSender
+from listgents.inbox.replies import Draft
+from listgents.inbox.triage import Triage
 
 NOW = datetime(2026, 12, 1, 9, 0)
 

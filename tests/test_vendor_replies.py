@@ -7,16 +7,16 @@ from datetime import date, timedelta
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from real_agent.app import coordinator as co
-from real_agent.app import vendor_inbox as vi
-from real_agent.app.config import AppConfig
-from real_agent.app.db import (
+from listgents.app import coordinator as co
+from listgents.app import vendor_inbox as vi
+from listgents.app.config import AppConfig
+from listgents.app.db import (
     Action, CoordListing, CoordTask, Database, InquiryRow, Job, Quote, Realtor, Vendor, VendorMessage,
 )
-from real_agent.app.ingest import ingest_postmark, ingest_twilio
-from real_agent.app.seed import DEMO_INBOUND_HASH, DEMO_SMS_NUMBER, seed_demo
-from real_agent.app.service import Services
-from real_agent.app.web import create_app
+from listgents.app.ingest import ingest_postmark, ingest_twilio
+from listgents.app.seed import DEMO_INBOUND_HASH, DEMO_SMS_NUMBER, seed_demo
+from listgents.app.service import Services
+from listgents.app.web import create_app
 
 TODAY = date.today()
 
@@ -192,7 +192,7 @@ def test_unreadable_reply_lands_in_review_after_retries(monkeypatch):
         alex = seed_demo(s)
         svc = Services.from_config(AppConfig(database_url="sqlite://"))
         r = email_from(s, vendor(s, "Ortega Painting"), "$3,000", tag="auto")
-    from real_agent.app import worker
+    from listgents.app import worker
     monkeypatch.setattr(vi, "read_reply", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("model down")))
     for _ in range(3):
         with database.session() as s:

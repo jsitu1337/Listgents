@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block main_class %}narrow m{% endblock %}
+{% block title %}Needs you · Listgents{% endblock %}
+{% block body %}
+<p class="eyebrow">Needs you{% if l %} · {{ l.address }}{% endif %}</p>
+{% if n.status != 'open' %}
+<h1>Already handled</h1>
+<a class="btn" href="{{ queue }}">See what else is waiting</a>
+{% else %}
+<h1 class="m-h">{{ n.text }}</h1>
+{% if vm %}<div class="msg" style="margin-bottom:14px">“{{ vm.body }}”</div>{% endif %}
+<form method="post" class="m-stack">
+  {% if n.kind == 'backed_out' and still_booked %}
+    <button class="btn" name="op" value="cancel_reask">Cancel their booking and ask {{ "others" if n_others else "for new quotes" }}</button>
+    <button class="btn ghost" name="op" value="cancel_only">Cancel their booking only</button>
+    <p class="small muted" style="margin:0">A short "no problem" goes to them for your OK. Quote requests follow your rules.</p>
+  {% elif n.kind == 'price_change' and new_amount %}
+    <button class="btn" name="op" value="accept_price">Accept ${{ "{:,}".format(new_amount) }}</button>
+    <p class="small muted" style="margin:0">To push back or find someone else, open the job in Listgents.</p>
+  {% endif %}
+  <button class="btn ghost" name="op" value="dismiss">Dismiss</button>
+</form>
+<p class="small muted" style="margin-top:14px"><a href="{{ queue }}">Everything waiting</a>{% if t %} · <a href="/listings/{{ t.listing_id }}/t/{{ t.id }}">Open in Listgents</a>{% endif %}</p>
+{% endif %}
+{% endblock %}

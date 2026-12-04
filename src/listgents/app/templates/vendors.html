@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Vendors · Listgents{% endblock %}
+{% block body %}
+{% if saved %}<div class="notice">Vendor added.</div>{% endif %}
+<p class="eyebrow">Your bench</p>
+<h1>Vendors</h1>
+<p class="muted" style="margin-top:-6px">Preferred vendors are asked first. Each one hears from you in the way they prefer.</p>
+<div class="vgrid">
+  <div>
+  {% for trade, label in trades.items() %}{% set vs = by_trade.get(trade, []) %}
+  <h2 style="margin-top:20px">{{ label }}{{ "s" if not label.endswith("s") }} <span class="muted small" style="font-family:system-ui">{{ vs|length }}</span></h2>
+  <div class="card" style="padding:2px 0">
+    {% for v in vs %}
+    <div class="vrow">
+      <form method="post" action="/vendors/{{ v.id }}/preferred"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button class="star {{ 'on' if v.preferred }}" title="{{ 'Preferred: asked first' if v.preferred else 'Mark preferred' }}" aria-label="Toggle preferred">★</button></form>
+      <div><b>{{ v.company or v.name }}</b><div class="small muted">{{ v.name }} · prefers {{ "texts" if v.prefers == "sms" else "email" }}</div></div>
+      <div class="small muted vcontact">{{ v.email or "" }}<br>{{ v.phone or "" }}</div>
+      <div class="small">{% if jobs.get(v.id) %}{{ jobs[v.id] }} job{{ 's' if jobs[v.id] > 1 }}{% else %}<span class="muted">No jobs yet</span>{% endif %}</div>
+    </div>
+    {% else %}<div class="vrow muted small">None yet.</div>{% endfor %}
+  </div>
+  {% endfor %}
+  </div>
+  <div>
+    <form class="card sticky" method="post" action="/vendors">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <h3>Add a vendor</h3>
+      <label for="name">Name</label><input id="name" name="name" required>
+      <label for="company">Company</label><input id="company" name="company">
+      <label for="trade">Trade</label>
+      <select id="trade" name="trade">{% for k, label in trades.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+      <label for="email">Email</label><input id="email" name="email" type="email">
+      <label for="phone">Mobile</label><input id="phone" name="phone" type="tel">
+      <label for="prefers">Reach them by</label>
+      <select id="prefers" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select>
+      <label class="check"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn" style="margin-top:12px;width:100%">Add vendor</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

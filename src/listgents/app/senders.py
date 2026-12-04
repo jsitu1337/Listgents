@@ -1,0 +1,116 @@
+"""Outbound email and text. Live providers when keys are set, otherwise a dry run.
+
+Every message, sent or not, is recorded in `messages_out`; a dry run is recorded
+with provider "dry_run" and status "logged" so it shows up in the dev outbox.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from listgents.app.config import AppConfig
+from listgents.app.db import Channel, MessageOut, Realtor, log_event
+
+POSTMARK_URL = "https://api.postmarkapp.com/email"
+TWILIO_URL = "https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
+
+
+class SendError(RuntimeError):
+    pass
+
+
+# Messages about the account itself still go out while it's scheduled for deletion.
+ACCOUNT_PURPOSES = {"login_link", "email_change", "account"}
+
+
+@dataclass
+class Outgoing:
+    channel: str  # email | sms
+    to: str
+    body: str
+    subject: str | None = None
+    from_: str | None = None
+    reply_to: str | None = None
+
+
+class PostmarkClient:
+    def __init__(self, token: str, http: httpx.Client | None = None):
+        self.token = token
+        self.http = http or httpx.Client(timeout=15)
+
+    def send(self, msg: Outgoing) -> str:
+        r = self.http.post(
+            POSTMARK_URL,
+            headers={"X-Postmark-Server-Token": self.token, "Accept": "application/json"},
+            json={"From": msg.from_, "To": msg.to, "Subject": msg.subject or "", "TextBody": msg.body,
+                  "ReplyTo": msg.reply_to, "MessageStream": "outbound"},
+        )
+        data = r.json() if r.content else {}
+        if r.status_code >= 300 or data.get("ErrorCode"):
+            raise SendError(f"Postmark {r.status_code}: {data.get('Message') or r.text[:200]}")
+        return data.get("MessageID", "")
+
+
+class TwilioClient:
+    def __init__(self, sid: str, token: str, messaging_service_sid: str = "", http: httpx.Client | None = None):
+        self.sid, self.token, self.mss = sid, token, messaging_service_sid
+        self.http = http or httpx.Client(timeout=15)
+
+    def send(self, msg: Outgoing) -> str:
+        form = {"To": msg.to, "Body": msg.body}
+        if self.mss:
+            form["MessagingServiceSid"] = self.mss
+        else:
+            form["From"] = msg.from_ or ""
+        r = self.http.post(TWILIO_URL.format(sid=self.sid), data=form, auth=(self.sid, self.token))
+        data = r.json() if r.content else {}
+        if r.status_code >= 300:
+            raise SendError(f"Twilio {r.status_code}: {data.get('message') or r.text[:200]}")
+        return data.get("sid", "")
+
+
+class Outbox:
+    """Chooses the provider for each message and records the result."""
+
+    def __init__(self, cfg: AppConfig, postmark: PostmarkClient | None = None, twilio: TwilioClient | None = None):
+        self.cfg = cfg
+        self.postmark = postmark or (PostmarkClient(cfg.postmark_server_token) if cfg.email_send_live else None)
+        self.twilio = twilio or (TwilioClient(cfg.twilio_account_sid, cfg.twilio_auth_token,
+                                              cfg.twilio_messaging_service_sid) if cfg.sms_send_live else None)
+
+    def _channel(self, db: Session, realtor_id: str, kind: str) -> str | None:
+        ch = db.scalar(select(Channel).where(Channel.realtor_id == realtor_id, Channel.kind == kind))
+        return ch.value if ch else None
+
+    def send(self, db: Session, realtor: Realtor, msg: Outgoing, *, purpose: str,
+             inquiry_id: str | None = None, edited: bool = False) -> MessageOut:
+        if msg.channel == "email":
+            msg.from_ = msg.from_ or self._channel(db, realtor.id, "email_from") or self.cfg.default_from_email
+            msg.reply_to = msg.reply_to or realtor.email
+            client = self.postmark
+        else:
+            msg.from_ = msg.from_ or self._channel(db, realtor.id, "sms_number")
+            client = self.twilio
+
+        row = MessageOut(realtor_id=realtor.id, inquiry_id=inquiry_id, purpose=purpose, channel=msg.channel,
+                         to=msg.to, from_=msg.from_, subject=msg.subject, body=msg.body, edited=edited,
+                         provider="dry_run", status="logged")
+        if realtor.deletion_requested_at and purpose not in ACCOUNT_PURPOSES:
+            row.status, row.error = "failed", "Account is scheduled for deletion; nothing is sent for it."
+        elif client is not None:
+            row.provider = "postmark" if msg.channel == "email" else "twilio"
+            try:
+                row.provider_id = client.send(msg)
+                row.status = "sent"
+            except Exception as e:  # recorded, surfaced to the caller
+                row.status = "failed"
+                row.error = str(e)[:500]
+        db.add(row)
+        db.flush()
+        log_event(db, f"message_{row.status}", "system", realtor.id, inquiry_id,
+                  message_id=row.id, purpose=purpose, channel=msg.channel, provider=row.provider, to=msg.to)
+        return row

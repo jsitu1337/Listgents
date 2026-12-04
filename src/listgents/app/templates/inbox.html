@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Inbox · Listgents{% endblock %}
+{% block body %}
+{% set done = request.query_params.get('done') %}
+{% if done == 'sent' %}<div class="notice">Reply sent{% if not cfg.email_send_live or not cfg.sms_send_live %} (logged in test mode){% endif %}.</div>{% endif %}
+{% if done == 'rejected' %}<div class="notice">Dismissed. No reply was sent.</div>{% endif %}
+<h1>{% if status == 'pending' %}{{ counts.get('pending', 0) }} waiting for you{% else %}{{ status|label|capitalize }}{% endif %}</h1>
+<div class="tabs">
+  {% for s in statuses %}
+  <a href="/inbox?status={{ s }}" class="{{ 'on' if s == status }}">{{ s|capitalize }}{% if s != 'all' and counts.get(s) %} · {{ counts.get(s) }}{% endif %}</a>
+  {% endfor %}
+</div>
+{% if processing %}<p class="small muted">{{ processing }} new message{{ "s" if processing > 1 }} being processed. Refresh in a moment.</p>{% endif %}
+{% for r in items %}
+{% set t = r.triage or {} %}
+<a class="card item" href="/i/{{ r.id }}">
+  <div class="top">
+    <span class="name">{{ r.contact_name or r.name or r.email or r.phone or "Unknown sender" }}</span>
+    {% if t.urgency == 'high' %}<span class="pill hot">urgent</span>{% elif t.urgency %}<span class="pill">{{ t.urgency }}</span>{% endif %}
+    {% if t.intent %}<span class="pill">{{ t.intent|label }}</span>{% endif %}
+    {% if r.decision and r.decision.flags %}<span class="pill hot">{{ r.decision.flags|length }} flag{{ "s" if r.decision.flags|length > 1 }}</span>{% endif %}
+    {% if r.status == 'sent' %}<span class="pill ok">sent</span>{% endif %}
+    <span class="small muted" style="margin-left:auto">{{ r.source|source }} · {{ r.received_at|ago }}</span>
+  </div>
+  <div>{{ t.summary or r.message[:180] }}</div>
+  {% if r.contact_name %}<div class="small muted">Existing client{% if r.listing_address %} · about your listing {{ r.listing_address }}{% endif %}</div>
+  {% elif r.listing_address %}<div class="small muted">About your listing {{ r.listing_address }}</div>{% endif %}
+</a>
+{% else %}
+<div class="card muted">{% if status == 'pending' %}Nothing waiting. New leads show up here as they arrive.{% else %}Nothing here yet.{% endif %}{% if cfg.dev_mode %} Use the <a href="/dev">dev page</a> to send test leads.{% endif %}</div>
+{% endfor %}
+{% endblock %}

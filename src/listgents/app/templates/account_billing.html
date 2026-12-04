@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Plan and billing · Listgents{% endblock %}
+{% block style %}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 12px}
+.plan{border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--card)}
+.plan.on{border-color:var(--accent);background:var(--accentbg)}
+.plan .price{font:600 22px/1.2 var(--serif);margin:4px 0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.stats div{background:var(--sunk);border-radius:10px;padding:10px 12px}.stats b{display:block;font:600 22px/1.2 var(--serif)}
+@media(max-width:700px){.plans,.stats{grid-template-columns:minmax(0,1fr)}}
+{% endblock %}
+{% block body %}
+{% include "_account_head.html" %}
+
+<div class="card">
+  <div class="spread"><h2 style="margin:0">Your plan</h2><span class="pill ok">{{ plan.name }}</span></div>
+  <p class="muted" style="margin:6px 0 14px">{{ plan.blurb }}</p>
+  <div class="plans">
+    {% for p in plans %}
+    <div class="plan {{ 'on' if p.key == plan.key }}">
+      <b>{{ p.name }}</b>{% if p.key == plan.key %} <span class="small muted">· current</span>{% endif %}
+      <div class="price">{{ p.price }}</div>
+      <div class="small muted">{{ p.blurb }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="small muted" style="margin:0">Paid plans open after the pilot. We'll email you before anything changes, and nothing is ever charged without you choosing a plan.</p>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Payment method</h2>
+  <p style="margin:0 0 6px">No card on file.</p>
+  <p class="small muted" style="margin:0 0 12px">When billing opens, you'll add a card on Stripe's secure checkout page. Listgents never sees or stores your card number. From there you can update your card, download receipts or cancel anytime.</p>
+  <button class="btn ghost" type="button" disabled title="Opens after the pilot">Add payment method</button>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">This month · {{ usage.month }}</h2>
+  <div class="stats">
+    <div><span class="small muted">Listings in prep</span><b>{{ usage.active_listings }}</b><span class="tiny muted">{{ usage.new_listings }} new this month</span></div>
+    <div><span class="small muted">Messages sent</span><b>{{ usage.emails + usage.texts }}</b><span class="tiny muted">{{ usage.emails }} emails · {{ usage.texts }} texts</span></div>
+    <div><span class="small muted">Vendors booked for you</span><b>{{ usage.auto_booked }}</b><span class="tiny muted">{{ usage.approved }} more you approved</span></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Invoices</h2>
+  <p class="small muted" style="margin:0">None yet. You're on the free pilot.</p>
+</div>
+{% endblock %}

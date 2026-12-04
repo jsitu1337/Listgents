@@ -7,13 +7,13 @@ from urllib.parse import unquote
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from real_agent.app import coordinator as co
-from real_agent.app import vendor_import as vimp
-from real_agent.app.config import AppConfig
-from real_agent.app.db import Channel, CoordListing, CoordSettings, CoordTask, Database, Quote, Realtor, Vendor
-from real_agent.app.seed import seed_demo
-from real_agent.app.service import Services
-from real_agent.app.web import create_app
+from listgents.app import coordinator as co
+from listgents.app import vendor_import as vimp
+from listgents.app.config import AppConfig
+from listgents.app.db import Channel, CoordListing, CoordSettings, CoordTask, Database, Quote, Realtor, Vendor
+from listgents.app.seed import seed_demo
+from listgents.app.service import Services
+from listgents.app.web import create_app
 
 TODAY = date.today()
 

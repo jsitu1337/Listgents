@@ -8,12 +8,12 @@ from urllib.parse import parse_qs, urlparse
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from real_agent.app import account as acct
-from real_agent.app import coordinator as co
-from real_agent.app.config import AppConfig
-from real_agent.app.db import MessageOut, Realtor
-from real_agent.app.senders import Outgoing
-from real_agent.app.web import create_app
+from listgents.app import account as acct
+from listgents.app import coordinator as co
+from listgents.app.config import AppConfig
+from listgents.app.db import MessageOut, Realtor
+from listgents.app.senders import Outgoing
+from listgents.app.web import create_app
 
 
 def client(tmp_path, who="alex@example.com"):
@@ -134,7 +134,7 @@ def test_notifications_save_and_alert_channel(tmp_path):
 
 
 def test_realtor_time_zone_drives_local_hour(tmp_path):
-    from real_agent.app.alerts import _local_hour
+    from listgents.app.alerts import _local_hour
 
     app, c, tok, rid = client(tmp_path)
     at = datetime(2026, 12, 3, 15, 0, tzinfo=timezone.utc)

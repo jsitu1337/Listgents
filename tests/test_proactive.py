@@ -9,18 +9,18 @@ from zoneinfo import ZoneInfo
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from real_agent import prompts
-from real_agent.app import coordinator as co
-from real_agent.app import vendor_inbox as vi
-from real_agent.app import writer
-from real_agent.app.config import AppConfig
-from real_agent.app.db import (
+from listgents import prompts
+from listgents.app import coordinator as co
+from listgents.app import vendor_inbox as vi
+from listgents.app import writer
+from listgents.app.config import AppConfig
+from listgents.app.db import (
     Action, CoordListing, CoordSettings, CoordTask, Database, MessageOut, Nudge, Quote, Realtor, Vendor,
 )
-from real_agent.app.proactive import Prefs, sweep
-from real_agent.app.seed import seed_demo
-from real_agent.app.service import Services, llm_settings
-from real_agent.app.web import create_app
+from listgents.app.proactive import Prefs, sweep
+from listgents.app.seed import seed_demo
+from listgents.app.service import Services, llm_settings
+from listgents.app.web import create_app
 
 TZ = ZoneInfo("America/Los_Angeles")
 

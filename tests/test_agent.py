@@ -3,9 +3,9 @@
 from datetime import date
 from types import SimpleNamespace as NS
 
-from real_agent.agent import RealtorAgent
-from real_agent.config import Settings
-from real_agent.connectors import JsonCRMConnector
+from listgents.agent import RealtorAgent
+from listgents.config import Settings
+from listgents.connectors import JsonCRMConnector
 
 
 def text(t):
