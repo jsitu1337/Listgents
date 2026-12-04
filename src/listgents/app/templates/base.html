@@ -270,6 +270,9 @@ main.m{padding-top:14px}
   {% elif cfg.dev_mode %}<nav><a href="/login">Sign in</a><a href="/dev" class="{{ 'on' if request.url.path.startswith('/dev') }}">Dev</a></nav>{% endif %}
 </header>
 <main class="{% block main_class %}{% endblock %}">
+{% if email_off %}
+<div class="dummy"><b>Email isn't connected yet.</b> Messages are saved here but not sent. We're on it.</div>
+{% endif %}
 {% if dummy %}
 <div class="dummy"><b>Test mode.</b> {{ dummy|length }} of {{ cfg.integration_status()|length }} connections not set up, so nothing is really sent{% if not cfg.llm_live %} and drafts come from a rule-based stand-in, not Claude{% endif %}.{% if cfg.dev_mode %} <a href="/dev">Details</a>{% endif %}</div>
 {% endif %}

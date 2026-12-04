@@ -120,7 +120,11 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
             yield db
 
     def render(request: Request, name: str, ctx: dict, status_code: int = 200):
-        base = {"cfg": cfg, "dummy": [i for i in cfg.integration_status() if not i["live"]],
+        # Agents only see a warning when it's true for them: in production, only if email can't go out.
+        # Optional connections (texting, Follow Up Boss) being off isn't "test mode".
+        not_live = [i for i in cfg.integration_status() if not i["live"]]
+        base = {"cfg": cfg, "dummy": not_live if cfg.dev_mode else [],
+                "email_off": not cfg.dev_mode and not cfg.email_send_live,
                 "realtor": ctx.get("realtor"), "csrf": ctx.get("csrf", ""), "needs_count": 0, "leads_count": 0}
         if ctx.get("realtor"):
             r = ctx["realtor"]

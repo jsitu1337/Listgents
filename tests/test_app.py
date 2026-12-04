@@ -341,3 +341,15 @@ def test_followupboss_mapping():
     assert fub.list_activities(contact_id="7")[0].summary == "Call: Wants a CMA"
     assert fub.list_deals()[0].stage == "under_contract"
     assert fub.list_listings() == []
+
+
+def test_test_mode_banner_only_in_dev_or_when_email_is_off(tmp_path):
+    def page(**over):
+        cfg = AppConfig(database_url=f"sqlite:///{tmp_path}/{len(over)}{over.get('resend_api_key','')}.db", **over)
+        app = create_app(cfg, start_worker=False)
+        return TestClient(app).get("/login").text
+    prod = dict(dev_mode=False, app_secret="x" * 40)
+    assert "Test mode." in page()  # dev mode: full status for you
+    live = page(**prod, resend_api_key="re_x", default_from_email="hello@listgents.com")
+    assert "Test mode." not in live and "Email isn't connected" not in live  # texting/FUB off is fine
+    assert "Email isn't connected" in page(**prod)
