@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block main_class %}narrow m{% endblock %}
+{% block title %}{{ title }} · Listgents{% endblock %}
+{% block body %}
+<div class="card" style="text-align:center;padding:28px 18px;margin-top:20px">
+  <div style="font-size:34px;color:{{ 'var(--accent)' if ok else 'var(--soft)' }}">{{ "✓" if ok else "⏱" }}</div>
+  <h1 style="margin:6px 0">{{ title }}</h1>
+  <p class="muted">{{ text }}</p>
+  {% if queue %}<a class="btn" href="{{ queue }}">See what else is waiting</a>{% endif %}
+</div>
+{% endblock %}

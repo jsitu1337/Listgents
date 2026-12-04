@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Briefing · Listgents{% endblock %}
+{% block body %}
+<h1>Briefing</h1>
+<div class="card">
+  <form method="post" action="/briefing" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="btn" name="preset" value="brief" type="submit">Daily briefing</button>
+    <button class="btn ghost" name="preset" value="stale" type="submit">Who's gone quiet</button>
+    <button class="btn ghost" name="preset" value="pipeline" type="submit">Pipeline</button>
+  </form>
+  <form method="post" action="/briefing" style="margin-top:12px">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label for="question">Or ask anything about your clients and deals</label>
+    <div class="row"><input id="question" name="question" value="{{ question }}" placeholder="What's going on with Linda Park?" style="flex:1"><button class="btn" type="submit">Ask</button></div>
+    {% if not cfg.llm_live %}<p class="small muted">Without an Anthropic key, every question gets the same rule-based summary.</p>{% endif %}
+  </form>
+</div>
+{% if answer %}
+<div class="card">
+  <div class="msg" style="background:transparent;padding:0">{{ answer.text }}</div>
+  <p class="small muted" style="margin-top:12px">Looked up: {{ answer.tool_calls|map(attribute='name')|join(', ') or 'nothing' }} · {{ answer.input_tokens }} tokens in, {{ answer.output_tokens }} out{% if not cfg.llm_live %} (estimated, mock){% endif %}</p>
+</div>
+{% endif %}
+{% endblock %}

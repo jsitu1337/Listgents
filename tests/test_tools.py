@@ -3,8 +3,8 @@ from datetime import date
 
 import pytest
 
-from real_agent.connectors import JsonCRMConnector
-from real_agent.tools import TOOL_DEFINITIONS, ToolExecutor
+from listgents.connectors import JsonCRMConnector
+from listgents.tools import TOOL_DEFINITIONS, ToolExecutor
 
 TODAY = date(2026, 12, 1)
 

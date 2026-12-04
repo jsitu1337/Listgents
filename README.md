@@ -1,4 +1,4 @@
-# Real
+# Listgents
 
 An AI agent layer for realtors. Leads arrive from Zillow, Realtor.com, email
 and text; the agent reads each one against the realtor's CRM, drafts a reply
@@ -15,13 +15,13 @@ dummy mode, so the whole system runs locally with fake data:
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` | Texts are logged to the outbox, not sent |
 | `POSTMARK_INBOUND_USER` / `PASSWORD` | Inbound email webhook is accepted without auth (dev mode only) |
 | `TWILIO_AUTH_TOKEN` | Inbound text webhook is accepted without a signature (dev mode only) |
-| `FOLLOWUPBOSS_SYSTEM` | Contacts come from Real's own database |
+| `FOLLOWUPBOSS_SYSTEM` | Contacts come from Listgents' own database |
 
 ## Run it locally
 
 ```bash
 pip install -e ".[dev]"
-real-agent serve            # http://127.0.0.1:8000
+listgents serve            # http://127.0.0.1:8000
 ```
 
 1. Open `/dev` and click **Send all 6 sample leads**. They go through the same
@@ -43,7 +43,7 @@ curl -X POST localhost:8000/webhooks/twilio/sms \
   -d To=+15105550199 -d From=+15105550101 -d Body='Can we see 1812 Grand St Saturday?' -d MessageSid=SM1
 ```
 
-Data lives in `.real_agent/real.db` (SQLite). Delete it, or use **Reset
+Data lives in `.listgents/listgents.db` (SQLite). Delete it, or use **Reset
 database** on the Dev page, to start over.
 
 ## How it fits together
@@ -58,7 +58,7 @@ Lead text  ─► Twilio number ────┘   (answers fast)                
 
 | Path | Job |
 | --- | --- |
-| `src/real_agent/app/web.py` | FastAPI: webhooks (Postmark, Twilio with signature check), magic-link login, inbox, approve/edit/reject, settings, briefing, dev tools |
+| `src/listgents/app/web.py` | FastAPI: webhooks (Postmark, Twilio with signature check), magic-link login, inbox, approve/edit/reject, settings, briefing, dev tools |
 | `app/ingest.py` | Webhook payload → raw message + inquiry + job. Unwraps hand-forwarded emails, handles STOP / START / HELP |
 | `app/worker.py` | Claims jobs from the `jobs` table (Postgres `SKIP LOCKED`), retries 3 times with backoff |
 | `app/service.py` | Per-inquiry work: match, triage, draft, guardrails, then auto-send, alert the realtor, or ignore |
@@ -77,13 +77,13 @@ token. CRM API keys are stored encrypted with `APP_SECRET`.
 
 ### Database
 
-The schema is managed with Alembic migrations in `src/real_agent/migrations/versions/`.
+The schema is managed with Alembic migrations in `src/listgents/migrations/versions/`.
 
-- `real-agent migrate` applies pending migrations. The web service and worker also do this on
+- `listgents migrate` applies pending migrations. The web service and worker also do this on
   start (`AUTO_MIGRATE`, on by default); a Postgres advisory lock makes sure only one process
   migrates at a time. Set `AUTO_MIGRATE=false` to run migrations yourself as a release step;
   the app then refuses to start on an out-of-date schema.
-- `real-agent makemigration "add foo"` writes a new migration from model changes in `app/db.py`.
+- `listgents makemigration "add foo"` writes a new migration from model changes in `app/db.py`.
   Read it before committing. **Any new table needs `ENABLE ROW LEVEL SECURITY`** (see 0002).
 - An old local database made before migrations existed is adopted automatically.
 
@@ -101,7 +101,7 @@ into `DATABASE_URL`, and start the app. Use the database password, not the anon 
 1. `DEV_MODE=false`, a long random `APP_SECRET`, `APP_BASE_URL` set to the public https URL,
    `DATABASE_URL` as above.
 2. Run two processes from the Dockerfile image: the web service (default command) and
-   `real-agent worker` with `RUN_WORKER_IN_PROCESS=false`.
+   `listgents worker` with `RUN_WORKER_IN_PROCESS=false`.
 3. Postmark: point the inbound stream's webhook at
    `https://USER:PASS@your-host/webhooks/postmark/inbound` and set `POSTMARK_INBOUND_ADDRESS`.
    Each realtor forwards leads to `<inbound-address>+<their hash>@...` (shown in Settings).
@@ -135,15 +135,15 @@ code and worker.
 
 ## Proactive loop and prompts
 
-The worker runs a check every 15 minutes (`SWEEP_MINUTES`; `real-agent sweep` runs it once, and
+The worker runs a check every 15 minutes (`SWEEP_MINUTES`; `listgents sweep` runs it once, and
 `--at` pretends it's another time). It follows up with vendors who haven't answered (twice, then
 asks the next vendor), checks in the day before a booked visit, raises heads-ups in Needs you
 (late, tight, should have finished, starting soon with nobody booked) that clear themselves when
 fixed, and sends the agent a morning summary. Each check fires once (`nudges` table). Messages to
-vendors respect the agent's quiet hours. Details: `src/real_agent/prompts/playbook.md`, code in
+vendors respect the agent's quiet hours. Details: `src/listgents/prompts/playbook.md`, code in
 `app/proactive.py`.
 
-What the agent writes is driven by markdown prompts in `src/real_agent/prompts/` (see its README).
+What the agent writes is driven by markdown prompts in `src/listgents/prompts/` (see its README).
 Without `ANTHROPIC_API_KEY` a rule-based stand-in answers with templates; with the key, the same
 prompts go to Claude. Either way, `app/writer.py` rejects any draft with a price or date that isn't
 in the facts, falls back to the template, and adds the signature itself.
@@ -179,7 +179,7 @@ screenshots live in `app/static/landing/` and are served from `/static`.
   hours. Each realtor's time zone drives the sweep and alerts (falls back to `APP_TIMEZONE`).
 - **Connections**: the older `/settings` page (lead channels, CRM, reply mode).
 - **Plan and billing**: the plan (free pilot for now), this month's usage, and where Stripe
-  checkout plugs in once billing opens. No card details ever touch Real.
+  checkout plugs in once billing opens. No card details ever touch Listgents.
 - **Legal and your data**: accept the current terms, download everything as JSON, or delete the
   account. Deleting stops every message for the account at once (`senders.ACCOUNT_PURPOSES` are the
   only exceptions), signs out everywhere, and leaves 30 days to change your mind.
@@ -194,10 +194,10 @@ to accept again. Code: `app/account.py`, `app/web_account.py`.
 The original CLI still works on the bundled sample files:
 
 ```bash
-real-agent --today 2026-12-01 brief | stale | pipeline
-real-agent --today 2026-12-01 contact "Linda Park"
-real-agent --today 2026-12-01 inbox [--mode auto_safe]
-real-agent serve | worker | sweep [--at TIME] | migrate | makemigration "msg" | seed
+listgents --today 2026-12-01 brief | stale | pipeline
+listgents --today 2026-12-01 contact "Linda Park"
+listgents --today 2026-12-01 inbox [--mode auto_safe]
+listgents serve | worker | sweep [--at TIME] | migrate | makemigration "msg" | seed
 ```
 
 ## Tests

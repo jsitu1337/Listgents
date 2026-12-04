@@ -13,14 +13,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from real_agent.app.config import AppConfig
-from real_agent.app.db import ActivityRow, Consent, InquiryRow, Job, MessageOut, Realtor
-from real_agent.app.ingest import html_to_text, unwrap_forward
-from real_agent.app.senders import Outbox, Outgoing, PostmarkClient, TwilioClient
-from real_agent.app.service import Services
-from real_agent.app.web import create_app, twilio_signature_ok
-from real_agent.app.worker import run_once
-from real_agent.connectors.followupboss import FollowUpBossConnector
+from listgents.app.config import AppConfig
+from listgents.app.db import ActivityRow, Consent, InquiryRow, Job, MessageOut, Realtor
+from listgents.app.ingest import html_to_text, unwrap_forward
+from listgents.app.senders import Outbox, Outgoing, PostmarkClient, TwilioClient
+from listgents.app.service import Services
+from listgents.app.web import create_app, twilio_signature_ok
+from listgents.app.worker import run_once
+from listgents.connectors.followupboss import FollowUpBossConnector
 
 SAMPLES = json.loads((Path(__file__).parents[1] / "data" / "sample_inquiries.json").read_text())
 
@@ -94,7 +94,7 @@ def test_supabase_style_url_is_normalized():
 def test_blank_env_values_fall_back_to_defaults(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "")
     monkeypatch.setenv("DEV_MODE", "")
-    monkeypatch.setattr("real_agent.app.config.Path.mkdir", lambda *a, **k: None)
+    monkeypatch.setattr("listgents.app.config.Path.mkdir", lambda *a, **k: None)
     cfg = AppConfig.from_env()
     assert cfg.database_url.startswith("sqlite:///") and cfg.dev_mode
 
@@ -159,13 +159,13 @@ def twilio_sig(token, url, params):
 
 
 def test_twilio_signature(tmp_path):
-    app, c = make_app(tmp_path, twilio_auth_token="tok", app_base_url="https://real.example")
+    app, c = make_app(tmp_path, twilio_auth_token="tok", app_base_url="https://listgents.example")
     form = {"To": "+15105550199", "From": "+15105550101", "Body": "Hello there, can I tour it?", "MessageSid": "SM1"}
     assert c.post("/webhooks/twilio/sms", data=form, headers={"X-Twilio-Signature": "nope"}).status_code == 403
-    sig = twilio_sig("tok", "https://real.example/webhooks/twilio/sms", form)
+    sig = twilio_sig("tok", "https://listgents.example/webhooks/twilio/sms", form)
     r = c.post("/webhooks/twilio/sms", data=form, headers={"X-Twilio-Signature": sig})
     assert r.status_code == 200 and "<Response>" in r.text
-    assert twilio_signature_ok("tok", "https://real.example/webhooks/twilio/sms", form, sig)
+    assert twilio_signature_ok("tok", "https://listgents.example/webhooks/twilio/sms", form, sig)
 
 
 def test_stop_blocks_text_replies(tmp_path):
@@ -276,7 +276,7 @@ def test_worker_retries_then_marks_error(tmp_path, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("model down")
 
-    monkeypatch.setattr("real_agent.app.service.triage", boom)
+    monkeypatch.setattr("listgents.app.service.triage", boom)
     for _ in range(3):
         run_once(app.state.db, app.state.svc)
         with app.state.db.session() as s:  # make the retry due now
@@ -319,7 +319,7 @@ def test_outbox_records_provider_failure(tmp_path):
 
 def test_followupboss_mapping():
     def handler(req: httpx.Request):
-        assert req.headers["X-System"] == "Real" and req.headers["Authorization"].startswith("Basic ")
+        assert req.headers["X-System"] == "Listgents" and req.headers["Authorization"].startswith("Basic ")
         p = req.url.path
         if p == "/v1/people":
             return httpx.Response(200, json={"people": [{"id": 7, "firstName": "Ann", "lastName": "Ho", "stage": "Active Client",
@@ -334,7 +334,7 @@ def test_followupboss_mapping():
             return httpx.Response(200, json={"deals": [{"id": 3, "stageName": "Under Contract", "price": 900000, "people": [{"id": 7}]}]})
         return httpx.Response(404)
 
-    fub = FollowUpBossConnector("key", "Real", "k", http=httpx.Client(base_url="https://api.followupboss.com/v1",
+    fub = FollowUpBossConnector("key", "Listgents", "k", http=httpx.Client(base_url="https://api.followupboss.com/v1",
                                                                          transport=httpx.MockTransport(handler)))
     (ann,) = fub.list_contacts(query="ann")
     assert (ann.name, ann.type, ann.stage, ann.email) == ("Ann Ho", "seller", "active", "ann@x.com")

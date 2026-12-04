@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Connections · Listgents{% endblock %}
+{% block body %}
+{% include "_account_head.html" %}
+{% if saved %}<div class="notice">Saved.</div>{% endif %}
+<p class="muted" style="margin-top:-6px">Your name, cell and signature are on <a href="/account">Profile</a>. Your vendors, prep defaults and automations are set up in <a href="/onboarding">Setup</a>. Approval limits also live on <a href="/rules">Rules</a>.</p>
+<form method="post" action="/settings">
+<input type="hidden" name="csrf_token" value="{{ csrf }}">
+
+<div class="card">
+  <h2 style="margin-top:0">Replies</h2>
+  <label><input type="radio" name="mode" value="draft_only" style="width:auto" {{ 'checked' if realtor.mode == 'draft_only' }}> Draft only: every reply waits for me</label>
+  <label><input type="radio" name="mode" value="auto_safe" style="width:auto" {{ 'checked' if realtor.mode == 'auto_safe' }}> Auto-send safe replies: simple showing requests with no flags go out on their own</label>
+  <label for="ai_disclosure">Line added to auto-sent replies</label>
+  <input id="ai_disclosure" name="ai_disclosure" value="{{ realtor.ai_disclosure or '' }}">
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Where leads come in and replies go out</h2>
+  <label>Forward lead emails to</label>
+  <div class="msg">{{ forward_to }}</div>
+  <p class="small muted">Set this as the lead email in Zillow Premier Agent and the Realtor.com dashboard, or add a forwarding rule in your inbox.</p>
+  <label for="sms_number">Business text number (Twilio)</label><input id="sms_number" name="sms_number" value="{{ channels.get('sms_number', '') }}" placeholder="+15105550199">
+  <label for="email_from">Send email replies from</label>
+  <input id="email_from" name="email_from" type="email" value="{{ channels.get('email_from', '') }}" placeholder="you@yourdomain.com">
+  <p class="small muted">Must be a verified sender in Postmark (add its DNS records once). Replies go back to your login email.</p>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">CRM</h2>
+  <label for="crm_kind">Where your contacts live</label>
+  <select id="crm_kind" name="crm_kind">
+    <option value="local" {{ 'selected' if not crm or crm.kind == 'local' }}>In Listgents (no outside CRM)</option>
+    <option value="followupboss" {{ 'selected' if crm and crm.kind == 'followupboss' }}>Follow Up Boss</option>
+  </select>
+  <label for="crm_api_key">Follow Up Boss API key {% if key_mask %}<span class="muted">(saved: {{ key_mask }})</span>{% endif %}</label>
+  <input id="crm_api_key" name="crm_api_key" type="password" autocomplete="off" placeholder="{{ 'Leave blank to keep the saved key' if key_mask else 'Admin → API in Follow Up Boss' }}">
+  {% if crm and crm.kind == 'followupboss' and not cfg.followupboss_system %}<p class="small err">Follow Up Boss is selected, but the app's FOLLOWUPBOSS_SYSTEM setting is blank, so contacts still come from Listgents.</p>{% endif %}
+</div>
+
+<button class="btn" type="submit">Save settings</button>
+</form>
+
+<div class="card" style="margin-top:16px">
+  <h2 style="margin-top:0">Webhook addresses (for setup)</h2>
+  <dl class="kv small"><dt>Postmark inbound</dt><dd>{{ email_webhook }}</dd><dt>Twilio incoming text</dt><dd>{{ sms_webhook }}</dd></dl>
+</div>
+{% endblock %}

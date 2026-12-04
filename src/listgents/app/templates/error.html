@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Error · Listgents{% endblock %}
+{% block body %}
+<h1>{{ "Not found" if code == 404 else "Something went wrong" }}</h1>
+<div class="card"><p>{{ detail or "Please go back and try again." }}</p><a class="btn ghost" href="/inbox">Back to inbox</a></div>
+{% endblock %}

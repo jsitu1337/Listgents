@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "real-agent"
+name = "listgents"
 version = "0.2.0"
 description = "AI agent layer for realtors: reads CRM data, handles inbound leads, drafts replies for approval."
 readme = "README.md"
@@ -26,15 +26,15 @@ dev = ["pytest>=8"]
 postgres = ["psycopg[binary]>=3.1"]
 
 [project.scripts]
-real-agent = "real_agent.cli:main"
+listgents = "listgents.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"real_agent.app" = ["templates/*.html", "static/*/*"]
-"real_agent.migrations" = ["script.py.mako"]
-"real_agent.prompts" = ["*.md"]
+"listgents.app" = ["templates/*.html", "static/*/*"]
+"listgents.migrations" = ["script.py.mako"]
+"listgents.prompts" = ["*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

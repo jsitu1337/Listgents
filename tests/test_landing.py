@@ -3,9 +3,9 @@
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from real_agent.app.config import AppConfig
-from real_agent.app.db import PilotRequest, Realtor
-from real_agent.app.web import create_app
+from listgents.app.config import AppConfig
+from listgents.app.db import PilotRequest, Realtor
+from listgents.app.web import create_app
 
 
 def make(tmp_path):

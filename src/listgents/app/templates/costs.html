@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Costs · {{ l.address }} · Listgents{% endblock %}
+{% block body %}
+<div class="crumbs"><a href="/listings">Listings</a> / <a href="/listings/{{ l.id }}">{{ l.address }}</a> / Costs</div>
+{% if done %}<div class="notice">{{ done }}</div>{% endif %}
+{% if error %}<div class="err">{{ error }}</div>{% endif %}
+<div class="spread" style="align-items:flex-end">
+  <div>
+    <p class="eyebrow">{{ "Final prep cost summary" if cs.complete else "Prep costs so far" }}</p>
+    <h1 style="margin-bottom:4px">{{ l.address }}</h1>
+    <div class="muted">{{ stages.get(l.stage, l.stage) }}{% if l.seller_name %} · Seller: {{ l.seller_name }}{% endif %}</div>
+  </div>
+  <div class="row">
+    <a class="btn ghost" href="/listings/{{ l.id }}/costs.csv">Download CSV</a>
+    <form method="post" action="/listings/{{ l.id }}/costs/draft"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn">Draft summary for {{ (l.seller_name or "seller").split()[0] }}</button></form>
+  </div>
+</div>
+{% include "_costs.html" %}
+{% endblock %}

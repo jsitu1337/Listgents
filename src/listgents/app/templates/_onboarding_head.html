@@ -1,0 +1,10 @@
+{# Expects steps, step, i, done, error #}
+<p class="eyebrow">Set up Listgents · step {{ i + 1 }} of {{ steps|length }}</p>
+<nav class="stepper" aria-label="Setup steps">
+  {% for key, label in steps %}
+  <a href="/onboarding/{{ key }}" class="{{ 'on' if key == step else ('past' if loop.index0 < i else '') }}" {{ 'aria-current="step"' if key == step }}>
+    <span class="num">{% if loop.index0 < i %}✓{% else %}{{ loop.index }}{% endif %}</span>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% if done %}<div class="notice">{{ done }}</div>{% endif %}
+{% if error %}<div class="err">{{ error }}</div>{% endif %}

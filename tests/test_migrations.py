@@ -12,10 +12,10 @@ from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import inspect, select, text
 
-from real_agent.app import migrate
-from real_agent.app.config import AppConfig
-from real_agent.app.db import Base, CoordListing, Database, Realtor
-from real_agent.app.seed import seed_demo
+from listgents.app import migrate
+from listgents.app.config import AppConfig
+from listgents.app.db import Base, CoordListing, Database, Realtor
+from listgents.app.seed import seed_demo
 
 
 def _fresh(url: str) -> Database:
@@ -48,7 +48,7 @@ def test_legacy_create_all_database_is_adopted(tmp_path):
 
 def test_prepare_refuses_old_schema_when_auto_migrate_is_off(tmp_path):
     database, url = _fresh(f"sqlite:///{tmp_path}/old.db")
-    with pytest.raises(RuntimeError, match="real-agent migrate"):
+    with pytest.raises(RuntimeError, match="listgents migrate"):
         migrate.prepare(database, url, auto_migrate=False)
 
 
@@ -84,7 +84,7 @@ def test_postgres_full_app_flow():
 
     from fastapi.testclient import TestClient
 
-    from real_agent.app.web import create_app
+    from listgents.app.web import create_app
 
     database, url = _fresh(PG)
     with database.engine.begin() as conn:

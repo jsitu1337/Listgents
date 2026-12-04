@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Dev · Listgents{% endblock %}
+{% block body %}
+{% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
+<h1>Dev tools</h1>
+<p class="muted">Only available while DEV_MODE is on. Send test leads through the same code the webhooks use, then review them in the <a href="/inbox">inbox</a>.</p>
+
+<div class="card">
+  <h2 style="margin-top:0">Integrations</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Part</th><th>State</th><th>Set to go live</th></tr></thead>
+    <tbody>{% for i in integrations %}<tr><td>{{ i.name }}</td><td>{% if i.live %}<span class="pill ok">live</span>{% else %}<span class="pill">{{ i.dummy }}</span>{% endif %}</td><td class="small"><code>{{ i.needs }}</code></td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="small muted">Jobs: {% for k, v in jobs.items() %}{{ k }} {{ v }}{{ ", " if not loop.last }}{% else %}none yet{% endfor %}. {% if cfg.run_worker_in_process %}The worker runs inside the web process.{% else %}Start the worker with <code>listgents worker</code>.{% endif %}</p>
+  <div class="row">
+    <form method="post" action="/dev/simulate/samples"><button class="btn" type="submit">Send all 6 sample leads</button></form>
+    <form method="post" action="/dev/run-worker"><button class="btn ghost" type="submit">Run worker now</button></form>
+    <form method="post" action="/dev/reset" onsubmit="return document.getElementById('sure').checked"><button class="btn ghost" type="submit">Reset database</button> <label class="small" style="display:inline;font-weight:400"><input id="sure" type="checkbox" style="width:auto"> I'm sure</label></form>
+  </div>
+</div>
+
+<div class="grid2">
+<div class="card">
+  <h2 style="margin-top:0">Simulate a lead email</h2>
+  <form method="post" action="/dev/simulate/email">
+    <label for="mh">Realtor</label>
+    <select id="mh" name="mailbox_hash">{% for c in chans if c.kind == 'email_inbound' %}<option value="{{ c.value }}">{{ names[c.realtor_id] }} ({{ c.value }})</option>{% endfor %}</select>
+    <label for="sample-email">Start from a sample</label>
+    <select id="sample-email"><option value="">Blank</option>{% for e in samples.emails %}<option value="{{ loop.index0 }}">{{ e.subject[:60] }}</option>{% endfor %}</select>
+    <label for="fa">From</label><input id="fa" name="from_addr" value="leads@premieragent.zillow.com" required>
+    <label for="sj">Subject</label><input id="sj" name="subject" value="New Zillow lead: 1418 Pacific Ave, Alameda, CA 94501">
+    <label for="eb">Body</label><textarea id="eb" name="body" rows="8" required>Name: Pat Doe
+Email: pat@example.com
+Phone: (510) 555-0177
+Property: 1418 Pacific Ave, Alameda, CA 94501
+Message: Could I tour this on Saturday?</textarea>
+    <button class="btn" type="submit" style="margin-top:10px">Send to webhook code</button>
+  </form>
+</div>
+<div class="card">
+  <h2 style="margin-top:0">Simulate a text</h2>
+  <form method="post" action="/dev/simulate/sms">
+    <label for="to">To (realtor's business number)</label>
+    <select id="to" name="to">{% for c in chans if c.kind == 'sms_number' %}<option value="{{ c.value }}">{{ names[c.realtor_id] }} ({{ c.value }})</option>{% endfor %}</select>
+    <label for="fn">From</label><input id="fn" name="from_number" value="+15105550101" required>
+    <label for="sb">Message</label><textarea id="sb" name="body" rows="4" required>Hi! Can we see 1812 Grand St again Saturday at 11?</textarea>
+    <p class="small muted">Try STOP, START or HELP to test opt-out handling.</p>
+    <button class="btn" type="submit">Send to webhook code</button>
+  </form>
+</div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Outbox (latest 40)</h2>
+  <p class="small muted">Every outgoing email and text. In test mode they're logged here instead of sent, including sign-in links and review alerts.</p>
+  {% for m in outbox %}
+  <div style="border-top:1px solid var(--line);padding:10px 0">
+    <div class="row small"><span class="pill {{ 'ok' if m.status == 'sent' else ('hot' if m.status == 'failed' else '') }}">{{ m.provider|label }} · {{ m.status }}</span><b>{{ m.purpose|label }}</b><span class="muted">{{ m.channel }} to {{ m.to }} · {{ names.get(m.realtor_id, '') }} · {{ m.created_at|ago }}</span>{% if m.inquiry_id %}<a href="/i/{{ m.inquiry_id }}">inquiry</a>{% endif %}</div>
+    {% if m.subject %}<div class="small muted">Subject: {{ m.subject }}</div>{% endif %}
+    <div class="msg small" style="margin-top:6px">{{ m.body }}</div>
+    {% if m.error %}<div class="err small">{{ m.error }}</div>{% endif %}
+  </div>
+  {% else %}<p class="muted">Nothing yet.</p>{% endfor %}
+</div>
+<script>
+{ const samples = {{ samples.emails|tojson }};
+  const sel = document.getElementById('sample-email');
+  sel.addEventListener('change', () => { const s = samples[+sel.value]; if (!s) return;
+    document.getElementById('fa').value = s.from_addr; document.getElementById('sj').value = s.subject; document.getElementById('eb').value = s.body; }); }
+</script>
+{% endblock %}

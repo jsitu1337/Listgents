@@ -4,9 +4,9 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
-from real_agent.dates import fmt
+from listgents.dates import fmt
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "real_agent"
+SRC = Path(__file__).resolve().parents[1] / "src" / "listgents"
 
 
 def test_fmt_without_padding():
@@ -25,4 +25,4 @@ def test_no_unportable_strftime_codes():
         for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
             if re.search(r"%-[a-zA-Z]", line) and "fmt(" not in line and "|fmt" not in line:
                 bad.append(f"{p.relative_to(SRC)}:{n}: {line.strip()}")
-    assert bad == [], "Use real_agent.dates.fmt instead:\n" + "\n".join(bad)
+    assert bad == [], "Use listgents.dates.fmt instead:\n" + "\n".join(bad)

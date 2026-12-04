@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Notifications · Listgents{% endblock %}
+{% block body %}
+{% include "_account_head.html" %}
+{% if saved %}<div class="notice">Notifications saved.</div>{% endif %}
+<form method="post" action="/account/notifications">
+<input type="hidden" name="csrf_token" value="{{ csrf }}">
+
+<div class="card rule">
+  <label class="switch"><input type="checkbox" name="urgent_alerts" value="1" {{ 'checked' if st.urgent_alerts is not false }}><span class="knob"></span>
+    <span><b>Urgent alerts right away</b><span class="small muted">A booked vendor backs out or changes their price, or a listing is about to miss its go-live date. Each alert has a link to handle it from your phone.</span></span></label>
+  <div class="rule-sub">
+    <label>Send them by</label>
+    <label class="check"><input type="radio" name="alert_channel" value="sms" style="width:auto" {{ 'checked' if channel == 'sms' }} {{ 'disabled' if not realtor.phone }}> Text to {{ realtor.phone|phone if realtor.phone else 'your cell' }}</label>
+    <label class="check"><input type="radio" name="alert_channel" value="email" style="width:auto" {{ 'checked' if channel == 'email' }}> Email to {{ realtor.email }}</label>
+    {% if not realtor.phone %}<p class="small muted" style="margin:4px 0 0">Add your cell on <a href="/account">Profile</a> to get alerts by text.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card rule">
+  <h3>Morning summary</h3>
+  <p class="small muted" style="margin:0 0 6px">What needs you today, vendor visits happening, heads-ups, and what Listgents did since yesterday.</p>
+  <div class="row">
+    <select name="digest_channel" style="width:auto" aria-label="How to send the summary">
+      <option value="email" {{ 'selected' if prefs.digest_channel == 'email' }}>By email</option>
+      <option value="sms" {{ 'selected' if prefs.digest_channel == 'sms' }} {{ 'disabled' if not realtor.phone }}>By text</option>
+      <option value="off" {{ 'selected' if prefs.digest_channel == 'off' }}>Don't send</option>
+    </select>
+    <span class="small muted">at</span>
+    <select name="digest_hour" style="width:auto" aria-label="Summary time">
+      {% for h, label in hours %}<option value="{{ h }}" {{ 'selected' if h == prefs.digest_hour }}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+</div>
+
+<div class="card rule">
+  <h3>Quiet hours</h3>
+  <p class="small muted" style="margin:0 0 6px">No texts to you or messages to vendors in this window. Anything urgent waits until it ends.</p>
+  <div class="row">
+    <span class="small muted">From</span>
+    <select name="quiet_start" style="width:auto" aria-label="Quiet hours start">{% for h, label in hours %}<option value="{{ h }}" {{ 'selected' if h == prefs.quiet_start }}>{{ label }}</option>{% endfor %}</select>
+    <span class="small muted">to</span>
+    <select name="quiet_end" style="width:auto" aria-label="Quiet hours end">{% for h, label in hours %}<option value="{{ h }}" {{ 'selected' if h == prefs.quiet_end }}>{{ label }}</option>{% endfor %}</select>
+  </div>
+  <p class="small muted" style="margin:8px 0 0">Times are in {{ zone }}. Change it on <a href="/account">Profile</a>.</p>
+</div>
+
+<div class="card" style="background:var(--sunk)">
+  <p class="small muted" style="margin:0">Always sent, whatever you pick here: sign-in links, email-change confirmations and notices about your account. Vendor follow-ups and check-ins are set on <a href="/rules">Rules</a>.</p>
+</div>
+<button class="btn" type="submit">Save notifications</button>
+</form>
+{% endblock %}

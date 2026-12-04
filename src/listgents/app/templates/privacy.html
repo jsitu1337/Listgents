@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Privacy Policy · Listgents{% endblock %}
+{% block style %}.legal h2{font-size:19px;margin:26px 0 6px}.legal p,.legal li{line-height:1.6}.legal .meta{color:var(--soft);font-size:14px;margin:-6px 0 18px}{% endblock %}
+{% block body %}
+{# DRAFT: have a lawyer review before launch (CCPA/CPRA if you serve California). #}
+{% if cfg.dev_mode %}<div class="dummy"><b>Draft.</b> Have a lawyer review this policy before real customers sign up.</div>{% endif %}
+<article class="legal">
+<h1>Privacy Policy</h1>
+<p class="meta">Version {{ legal.version }} · {{ legal.name }}</p>
+
+<p>This policy explains what information Listgents collects, how we use it, and the choices you have. It covers agents who use Listgents and the vendors and sellers that agents coordinate with through Listgents.</p>
+
+<h2>What we collect</h2>
+<ul>
+<li><b>Account details</b> you give us: name, email, cell number, brokerage, license number, the areas you work, your signature and settings.</li>
+<li><b>Listing and vendor details</b> you add: property addresses and details, seller names and contact details, vendor names, trades, emails and phone numbers, and notes such as access instructions.</li>
+<li><b>Messages</b> sent and received through Listgents, including vendor replies, quotes and the dates and prices in them.</li>
+<li><b>Usage and technical data</b>: sign-ins, actions taken, and basic logs used to keep the service secure and working.</li>
+</ul>
+
+<h2>How we use it</h2>
+<ul>
+<li>To run Listgents for you: drafting and sending messages, reading vendor replies, building schedules, and sending you alerts and summaries.</li>
+<li>To keep Listgents secure, fix problems and improve the service.</li>
+<li>To contact you about your account and important changes.</li>
+</ul>
+<p>We don't sell personal information, and we don't use it for advertising.</p>
+
+<h2>Text messaging</h2>
+<p>Mobile numbers and text-message consent are used only to send the messages described in our Terms. No mobile information will be shared with third parties or affiliates for marketing or promotional purposes. Reply STOP to any text to opt out.</p>
+
+<h2>AI processing</h2>
+<p>To draft messages and read vendor replies, Listgents sends the relevant text to an AI provider (Anthropic) under terms that don't allow it to use that data to train its models. Only what's needed for the task is sent.</p>
+
+<h2>Who we share it with</h2>
+<p>Service providers that help us run Listgents, each only for that purpose: hosting and database (Render, Supabase), email delivery (Resend), text messaging (Twilio), AI processing (Anthropic), error monitoring (Sentry) and, once billing opens, payments (Stripe). We may also share information if the law requires it, or to protect people's safety or our rights.</p>
+
+<h2>How long we keep it</h2>
+<p>We keep your information while your account is open. When you delete your account, we erase it within 30 days, except what we must keep for legal or accounting reasons, and backups that are overwritten on a regular schedule.</p>
+
+<h2>Your choices and rights</h2>
+<ul>
+<li>Update your details anytime in your account settings.</li>
+<li>Download a copy of your data, or delete your account, under Account → Legal and your data.</li>
+<li>Vendors and sellers can opt out of texts by replying STOP, or ask the agent or us to remove their details.</li>
+<li>Depending on where you live, including California, you may have rights to know, access, correct or delete your personal information. Email us to use them; we won't treat you differently for doing so.</li>
+</ul>
+
+<h2>Security</h2>
+<p>We use encryption in transit, signed sign-in links, restricted database access and encrypted storage of third-party keys. No system is perfectly secure, so please tell us right away if you suspect a problem.</p>
+
+<h2>Children</h2>
+<p>Listgents is for working professionals and isn't meant for anyone under 18.</p>
+
+<h2>Changes</h2>
+<p>If we change this policy in a meaningful way, we'll tell you before it takes effect.</p>
+
+<h2>Contact</h2>
+<p>Email <a href="mailto:{{ legal.email }}">{{ legal.email }}</a>.</p>
+</article>
+{% endblock %}

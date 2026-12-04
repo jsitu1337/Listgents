@@ -1,0 +1,170 @@
+"""Service configuration.
+
+Every credential defaults to blank. A blank credential switches that part of
+the system into a dummy mode instead of failing:
+
+  ANTHROPIC_API_KEY blank      -> rule-based mock model (no API calls)
+  POSTMARK_SERVER_TOKEN blank  -> email is logged to the outbox, not sent
+  TWILIO_* blank               -> texts are logged to the outbox, not sent
+  POSTMARK_INBOUND_* blank     -> inbound email webhook accepted without auth (DEV_MODE only)
+  TWILIO_AUTH_TOKEN blank      -> inbound SMS webhook accepted without signature (DEV_MODE only)
+
+Outside DEV_MODE, unauthenticated webhooks are refused and APP_SECRET is required.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+DEV_SECRET = "dev-only-insecure-secret-change-me"
+
+
+def _env(name: str, default: str = "") -> str:
+    """A blank value counts as unset, so `KEY=` in .env falls back to the default."""
+    return os.environ.get(name, "").strip() or default
+
+
+def _flag(name: str, default: bool) -> bool:
+    v = _env(name)
+    if not v:
+        return default
+    return v.lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass
+class AppConfig:
+    # --- core ---------------------------------------------------------
+    dev_mode: bool = True
+    app_base_url: str = "http://localhost:8000"
+    app_secret: str = ""
+    database_url: str = "sqlite:///./.listgents/listgents.db"
+    run_worker_in_process: bool = True
+    auto_migrate: bool = True  # apply pending migrations on start; off = refuse to start on an old schema
+    sweep_minutes: int = 15  # how often the worker runs the proactive loop; 0 = never
+    timezone: str = "America/Los_Angeles"  # how times are shown in the app
+
+    # --- account and legal ----------------------------------------------
+    legal_name: str = "Listgents"  # the company named in the Terms and Privacy Policy
+    support_email: str = "support@listgents.com"
+    governing_state: str = "California"
+
+    # --- Claude -------------------------------------------------------
+    anthropic_api_key: str = ""
+    model: str = "claude-sonnet-5-5"
+
+    # --- Postmark (email in and out) -------------------------------------
+    postmark_server_token: str = ""
+    postmark_inbound_user: str = ""
+    postmark_inbound_password: str = ""
+    # Your server's inbound address, e.g. "abc123@inbound.postmarkapp.com".
+    # Each realtor's forwarding address becomes "abc123+<hash>@inbound.postmarkapp.com".
+    postmark_inbound_address: str = ""
+    default_from_email: str = ""
+
+    # --- Twilio (texts in and out) --------------------------------------
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_messaging_service_sid: str = ""
+
+    # --- Follow Up Boss (system registration, per-realtor keys live in the DB)
+    followupboss_system: str = ""
+    followupboss_system_key: str = ""
+
+    warnings: list[str] = field(default_factory=list)
+
+    @classmethod
+    def from_env(cls) -> "AppConfig":
+        try:
+            from dotenv import load_dotenv
+
+            load_dotenv()
+        except ImportError:
+            pass
+        dev = _flag("DEV_MODE", True)
+        cfg = cls(
+            dev_mode=dev,
+            app_base_url=_env("APP_BASE_URL", "http://localhost:8000").rstrip("/"),
+            app_secret=_env("APP_SECRET"),
+            database_url=_env("DATABASE_URL", "sqlite:///./.listgents/listgents.db"),
+            run_worker_in_process=_flag("RUN_WORKER_IN_PROCESS", dev),
+            auto_migrate=_flag("AUTO_MIGRATE", True),
+            sweep_minutes=int(_env("SWEEP_MINUTES", "15")),
+            timezone=_env("APP_TIMEZONE", "America/Los_Angeles"),
+            legal_name=_env("LEGAL_NAME", "Listgents"),
+            support_email=_env("SUPPORT_EMAIL", "support@listgents.com"),
+            governing_state=_env("GOVERNING_STATE", "California"),
+            anthropic_api_key=_env("ANTHROPIC_API_KEY"),
+            model=_env("LISTGENTS_MODEL") or _env("REAL_AGENT_MODEL", "claude-sonnet-5-5"),  # old name still read
+            postmark_server_token=_env("POSTMARK_SERVER_TOKEN"),
+            postmark_inbound_user=_env("POSTMARK_INBOUND_USER"),
+            postmark_inbound_password=_env("POSTMARK_INBOUND_PASSWORD"),
+            postmark_inbound_address=_env("POSTMARK_INBOUND_ADDRESS"),
+            default_from_email=_env("DEFAULT_FROM_EMAIL"),
+            twilio_account_sid=_env("TWILIO_ACCOUNT_SID"),
+            twilio_auth_token=_env("TWILIO_AUTH_TOKEN"),
+            twilio_messaging_service_sid=_env("TWILIO_MESSAGING_SERVICE_SID"),
+            followupboss_system=_env("FOLLOWUPBOSS_SYSTEM"),
+            followupboss_system_key=_env("FOLLOWUPBOSS_SYSTEM_KEY"),
+        )
+        cfg.validate()
+        return cfg
+
+    def validate(self) -> None:
+        if not self.app_secret:
+            if not self.dev_mode:
+                raise RuntimeError("APP_SECRET is required when DEV_MODE is off.")
+            self.app_secret = DEV_SECRET
+            self.warnings.append("APP_SECRET is blank; using an insecure development secret.")
+        if self.database_url.startswith("sqlite:///"):
+            path = self.database_url.removeprefix("sqlite:///")
+            if path and path != ":memory:":
+                Path(path).parent.mkdir(parents=True, exist_ok=True)
+        # Supabase and Heroku-style URLs; use the psycopg 3 driver.
+        for prefix in ("postgres://", "postgresql://"):
+            if self.database_url.startswith(prefix):
+                self.database_url = "postgresql+psycopg://" + self.database_url.removeprefix(prefix)
+
+    # --- which parts are live -----------------------------------------
+    @property
+    def llm_live(self) -> bool:
+        return bool(self.anthropic_api_key)
+
+    @property
+    def email_send_live(self) -> bool:
+        return bool(self.postmark_server_token)
+
+    @property
+    def sms_send_live(self) -> bool:
+        return bool(self.twilio_account_sid and self.twilio_auth_token)
+
+    @property
+    def postmark_webhook_auth(self) -> bool:
+        return bool(self.postmark_inbound_user and self.postmark_inbound_password)
+
+    @property
+    def twilio_webhook_auth(self) -> bool:
+        return bool(self.twilio_auth_token)
+
+    def integration_status(self) -> list[dict]:
+        return [
+            {"name": "Claude (triage and drafting)", "live": self.llm_live,
+             "dummy": "Rule-based mock model, no API calls", "needs": "ANTHROPIC_API_KEY"},
+            {"name": "Email sending (Postmark)", "live": self.email_send_live,
+             "dummy": "Logged to the outbox, not sent", "needs": "POSTMARK_SERVER_TOKEN, DEFAULT_FROM_EMAIL"},
+            {"name": "Text sending (Twilio)", "live": self.sms_send_live,
+             "dummy": "Logged to the outbox, not sent", "needs": "TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN"},
+            {"name": "Inbound email webhook auth", "live": self.postmark_webhook_auth,
+             "dummy": "Accepted without auth (dev mode only)", "needs": "POSTMARK_INBOUND_USER, POSTMARK_INBOUND_PASSWORD"},
+            {"name": "Inbound text webhook signature", "live": self.twilio_webhook_auth,
+             "dummy": "Accepted without signature (dev mode only)", "needs": "TWILIO_AUTH_TOKEN"},
+            {"name": "Follow Up Boss system headers", "live": bool(self.followupboss_system),
+             "dummy": "CRM data comes from the local database", "needs": "FOLLOWUPBOSS_SYSTEM, FOLLOWUPBOSS_SYSTEM_KEY"},
+        ]
+
+    def inbound_address_for(self, mailbox_hash: str) -> str:
+        if not self.postmark_inbound_address or "@" not in self.postmark_inbound_address:
+            return f"leads+{mailbox_hash}@inbound.example (set POSTMARK_INBOUND_ADDRESS)"
+        local, domain = self.postmark_inbound_address.split("@", 1)
+        return f"{local}+{mailbox_hash}@{domain}"
