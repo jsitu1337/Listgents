@@ -44,6 +44,7 @@ h3{font-size:16px;margin:0 0 4px}
 .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
 .btn.ghost:hover{border-color:var(--ink)}
 .btn.small{min-height:34px;padding:5px 12px;font-size:13.5px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
 .btn.link{background:none;border:0;color:var(--soft);padding:5px 6px;min-height:0;font-weight:500;text-decoration:underline}
 .btn:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 label{display:block;font-size:13.5px;font-weight:600;margin:12px 0 4px}
@@ -70,6 +71,7 @@ th{color:var(--soft);font-weight:600;font-size:12.5px;text-transform:uppercase;l
 .notice{background:var(--accentbg);color:var(--accent);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14.5px}
 .err{background:var(--latebg);color:var(--late);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14.5px}
 .who form{display:inline}
+footer.site{text-align:center;font-size:13px;color:var(--soft);padding:0 0 28px}footer.site a{color:var(--soft)}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 16px}
 .crumbs{font-size:13.5px;color:var(--soft);margin-bottom:6px}.crumbs a{text-decoration:none}.crumbs a:hover{text-decoration:underline}
 .bar{height:6px;border-radius:99px;background:var(--sunk);overflow:hidden}.bar>i{display:block;height:100%;background:var(--accent);border-radius:99px}
@@ -232,10 +234,10 @@ main.m{padding-top:14px}
     <a href="/rules" class="{{ 'on' if p.startswith('/rules') }}">Rules</a>
     <a href="/inbox" class="{{ 'on' if p.startswith('/inbox') or p.startswith('/i/') }}">Leads{% if leads_count %} <span class="count">{{ leads_count }}</span>{% endif %}</a>
     <a href="/briefing" class="{{ 'on' if p.startswith('/briefing') }}">Briefing</a>
-    <a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">Settings</a>
+    <a href="/account" class="{{ 'on' if p.startswith('/account') or p.startswith('/settings') }}">Account</a>
     {% if cfg.dev_mode %}<a href="/dev" class="{{ 'on' if p.startswith('/dev') }}">Dev</a>{% endif %}
   </nav>
-  <div class="who">{{ realtor.name }}
+  <div class="who"><a href="/account" style="text-decoration:none">{{ realtor.name }}</a>
     <form method="post" action="/logout" style="margin:0"><button class="btn ghost small" type="submit">Sign out</button></form>
   </div>
   {% elif cfg.dev_mode %}<nav><a href="/login">Sign in</a><a href="/dev" class="{{ 'on' if request.url.path.startswith('/dev') }}">Dev</a></nav>{% endif %}
@@ -244,7 +246,13 @@ main.m{padding-top:14px}
 {% if dummy %}
 <div class="dummy"><b>Test mode.</b> {{ dummy|length }} of {{ cfg.integration_status()|length }} connections not set up, so nothing is really sent{% if not cfg.llm_live %} and drafts come from a rule-based stand-in, not Claude{% endif %}.{% if cfg.dev_mode %} <a href="/dev">Details</a>{% endif %}</div>
 {% endif %}
+{% if deleting %}
+<div class="err">Your account is set to be deleted on {{ deleting|fmt('%b %-d') }}, and Real has stopped sending messages for you. <a href="/account/legal">Keep my account</a></div>
+{% elif terms_due %}
+<div class="notice">{% if realtor.terms_version %}We've updated our Terms of Service and Privacy Policy.{% else %}Please review our Terms of Service and Privacy Policy.{% endif %} <a href="/account/legal?next={{ request.url.path|urlencode }}">Review and accept</a></div>
+{% endif %}
 {% block body %}{% endblock %}
 </main>
+<footer class="site">{% if realtor %}<a href="/account">Account</a> · {% endif %}<a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></footer>
 </body>
 </html>

@@ -21,6 +21,7 @@ from markupsafe import Markup, escape
 from sqlalchemy import func, select
 
 from real_agent.agent import PRESETS, RealtorAgent
+from real_agent.app import account as acct
 from real_agent.app import secrets as sec
 from real_agent.app.config import AppConfig
 from real_agent.app.crm import connector_for
@@ -32,6 +33,8 @@ from real_agent.app.seed import e164, seed_demo
 from real_agent.app.senders import Outgoing
 from real_agent.app.service import ActionError, Services, approve, llm_settings, reject
 from real_agent.app.migrate import prepare as prepare_db
+from real_agent.app.web_account import TABS as ACCOUNT_TABS
+from real_agent.app.web_account import mount as mount_account
 from real_agent.app.web_listings import mount as mount_listings
 from real_agent.app.web_mobile import mount as mount_mobile
 from real_agent.app.web_onboarding import mount as mount_onboarding
@@ -118,6 +121,10 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         base = {"cfg": cfg, "dummy": [i for i in cfg.integration_status() if not i["live"]],
                 "realtor": ctx.get("realtor"), "csrf": ctx.get("csrf", ""), "needs_count": 0, "leads_count": 0}
         if ctx.get("realtor"):
+            r = ctx["realtor"]
+            on_legal = request.url.path.startswith(("/account/legal", "/terms", "/privacy"))
+            base["terms_due"] = bool(r.onboarded_at) and not acct.terms_current(r) and not on_legal
+            base["deleting"] = acct.deletion_date(r)
             with database.session() as s:
                 rid = ctx["realtor"].id
                 base["needs_count"] = (s.scalar(select(func.count()).select_from(Action).where(
@@ -138,6 +145,8 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         token = request.cookies.get(SESSION_COOKIE, "")
         data = sec.verify(cfg.app_secret, "session", token) if token else None
         realtor = db.get(Realtor, data["rid"]) if data else None
+        if realtor is not None and data.get("e", 0) != (realtor.session_epoch or 0):
+            realtor = None  # signed out everywhere since this cookie was made
         if realtor is None:
             nxt = quote(str(request.url.path))
             raise HTTPException(status_code=303, headers={"Location": f"/login?next={nxt}"})
@@ -148,11 +157,12 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         if not token or not hmac.compare_digest(sent or "", csrf_for(token)):
             raise HTTPException(status_code=403, detail="Form expired. Go back and try again.")
 
-    def start_session(realtor_id: str, nxt: str = "/listings") -> RedirectResponse:
+    def start_session(realtor: Realtor, nxt: str = "/listings") -> RedirectResponse:
         if not nxt.startswith("/") or nxt.startswith("//"):
             nxt = "/listings"
         resp = RedirectResponse(nxt, status_code=303)
-        token = sec.sign(cfg.app_secret, "session", {"rid": realtor_id, "n": pysecrets.token_hex(4)}, SESSION_TTL)
+        token = sec.sign(cfg.app_secret, "session", {"rid": realtor.id, "e": realtor.session_epoch or 0,
+                                                     "n": pysecrets.token_hex(4)}, SESSION_TTL)
         resp.set_cookie(SESSION_COOKIE, token, max_age=SESSION_TTL, httponly=True, samesite="lax",
                         secure=cfg.app_base_url.startswith("https://"))
         return resp
@@ -222,17 +232,19 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         return RedirectResponse(f"/login?sent=1&next={quote(next)}", status_code=303)
 
     @app.get("/auth")
-    def auth(token: str, next: str = "/listings"):
+    def auth(token: str, next: str = "/listings", db=Depends(get_db)):
         data = sec.verify(cfg.app_secret, "login", token)
-        if not data:
+        realtor = db.get(Realtor, data["rid"]) if data else None
+        if realtor is None:
             return RedirectResponse("/login?expired=1", status_code=303)
-        return start_session(data["rid"], next)
+        return start_session(realtor, next)
 
     @app.post("/login/dev")
     def login_dev(realtor_id: str = Form(...), db=Depends(get_db), _=Depends(require_dev)):
-        if not db.get(Realtor, realtor_id):
+        realtor = db.get(Realtor, realtor_id)
+        if not realtor:
             raise HTTPException(status_code=404)
-        return start_session(realtor_id)
+        return start_session(realtor)
 
     @app.post("/logout")
     def logout():
@@ -306,6 +318,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         crm = db.scalar(select(CrmConnection).where(CrmConnection.realtor_id == realtor.id))
         key_mask = sec.mask(sec.decrypt(cfg.app_secret, crm.api_key_encrypted)) if crm and crm.api_key_encrypted else ""
         return render(request, "settings.html", {
+            "tabs": ACCOUNT_TABS, "tab": "connections",
             "realtor": realtor, "csrf": csrf, "channels": channels, "crm": crm, "key_mask": key_mask, "saved": saved,
             "forward_to": cfg.inbound_address_for(channels.get("email_inbound", "")),
             "sms_webhook": f"{cfg.app_base_url}/webhooks/twilio/sms",
@@ -313,19 +326,12 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
 
     @app.post("/settings")
     def settings_save(request: Request, ctx=Depends(current), csrf_token: str = Form(...),
-                      name: str = Form(...), phone: str = Form(""), brokerage: str = Form(""),
-                      dre_number: str = Form(""), markets: str = Form(""), showing_availability: str = Form(""),
-                      tone: str = Form(""), signature: str = Form(""), ai_disclosure: str = Form(""),
+                      ai_disclosure: str = Form(""),
                       mode: str = Form("draft_only"), email_from: str = Form(""), sms_number: str = Form(""),
                       crm_kind: str = Form("local"), crm_api_key: str = Form("")):
         realtor, _, db = ctx
         check_csrf(request, csrf_token)
-        realtor.name = name.strip() or realtor.name
-        realtor.phone = e164(phone)
-        realtor.brokerage, realtor.dre_number = brokerage.strip(), dre_number.strip()
-        realtor.markets = [m.strip() for m in markets.split(",") if m.strip()]
-        realtor.showing_availability, realtor.tone = showing_availability.strip(), tone.strip()
-        realtor.signature, realtor.ai_disclosure = signature.strip(), ai_disclosure.strip()
+        realtor.ai_disclosure = ai_disclosure.strip()
         realtor.mode = mode if mode in ("draft_only", "auto_safe") else "draft_only"
         for kind, value in (("email_from", email_from.strip().lower()), ("sms_number", e164(sms_number))):
             ch = db.scalar(select(Channel).where(Channel.realtor_id == realtor.id, Channel.kind == kind))
@@ -440,6 +446,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
 
     mount_listings(app, current=current, render=render, check_csrf=check_csrf, svc=svc, cfg=cfg, database=database)
     mount_onboarding(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg)
+    mount_account(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg, svc=svc, database=database)
     mount_mobile(app, render=render, svc=svc, cfg=cfg, database=database)
     return app
 

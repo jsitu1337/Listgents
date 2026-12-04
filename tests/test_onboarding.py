@@ -44,6 +44,7 @@ def test_full_walkthrough(tmp_path):
     for step in ["profile", "vendors", "prep", "automations", "done"]:
         assert c.get(f"/onboarding/{step}").status_code == 200, step
     r = c.post("/onboarding/profile", data={"csrf_token": tok, "name": "Sam Lee", "phone": "(510) 555-0150",
+                                            "agree_terms": "1",
                                             "brokerage": "Harbor Homes", "markets": "Oakland, Berkeley",
                                             "email_from": "sam@harborhomes.example", "tone": "Friendly.",
                                             "signature": "Sam Lee\nHarbor Homes", "ai_disclosure": "(Sam's assistant)"},

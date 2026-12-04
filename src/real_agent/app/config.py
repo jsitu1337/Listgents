@@ -45,6 +45,11 @@ class AppConfig:
     sweep_minutes: int = 15  # how often the worker runs the proactive loop; 0 = never
     timezone: str = "America/Los_Angeles"  # how times are shown in the app
 
+    # --- account and legal ----------------------------------------------
+    legal_name: str = "Real"  # the company named in the Terms and Privacy Policy
+    support_email: str = "support@example.com"
+    governing_state: str = "California"
+
     # --- Claude -------------------------------------------------------
     anthropic_api_key: str = ""
     model: str = "claude-sonnet-5-5"
@@ -87,6 +92,9 @@ class AppConfig:
             auto_migrate=_flag("AUTO_MIGRATE", True),
             sweep_minutes=int(_env("SWEEP_MINUTES", "15")),
             timezone=_env("APP_TIMEZONE", "America/Los_Angeles"),
+            legal_name=_env("LEGAL_NAME", "Real"),
+            support_email=_env("SUPPORT_EMAIL", "support@example.com"),
+            governing_state=_env("GOVERNING_STATE", "California"),
             anthropic_api_key=_env("ANTHROPIC_API_KEY"),
             model=_env("REAL_AGENT_MODEL", "claude-sonnet-5-5"),
             postmark_server_token=_env("POSTMARK_SERVER_TOKEN"),

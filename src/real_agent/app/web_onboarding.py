@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 
+from real_agent.app import account as acct
 from real_agent.app import coordinator as co
 from real_agent.app import vendor_import
 from real_agent.app.db import Channel, CoordTask, Vendor, log_event, now
@@ -88,7 +89,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg) -> None:
         base = {"realtor": realtor, "csrf": csrf, "steps": STEPS, "step": step, "i": i,
                 "next_step": STEP_KEYS[i + 1] if i + 1 < len(STEPS) else None,
                 "prev_step": STEP_KEYS[i - 1] if i > 0 else None,
-                "done": request.query_params.get("done", ""), "error": request.query_params.get("error", "")}
+                "done": request.query_params.get("done", ""), "error": request.query_params.get("error", ""),
+                "terms_version": acct.TERMS_VERSION}
         return render(request, f"onboarding_{step}.html", {**base, **{k: v for k, v in ctx.items() if k != "db"}})
 
     def go(step: str, **q) -> RedirectResponse:
@@ -148,6 +150,10 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg) -> None:
         realtor, _, db = ctx
         form = await request.form()
         check_csrf(request, form.get("csrf_token", ""))
+        if not acct.terms_current(realtor):
+            if not form.get("agree_terms"):
+                return go("profile", error="Please accept the Terms of Service and Privacy Policy to continue.")
+            acct.accept_terms(db, realtor, how="onboarding")
         realtor.name = (form.get("name") or "").strip() or realtor.name
         realtor.phone = e164(form.get("phone"))
         realtor.brokerage = (form.get("brokerage") or "").strip() or None

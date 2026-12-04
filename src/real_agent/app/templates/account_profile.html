@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Profile · Real{% endblock %}
+{% block body %}
+{% include "_account_head.html" %}
+{% if saved == "profile" %}<div class="notice">Profile saved.</div>
+{% elif saved == "email_sent" %}<div class="notice">Check {{ request.query_params.get('to', 'your new address') }} for a confirmation link. Your sign-in email changes once you click it.</div>
+{% elif saved == "email" %}<div class="notice">Sign-in email updated to {{ realtor.email }}.</div>{% endif %}
+{% if error %}<div class="err">{{ error }}</div>{% endif %}
+
+<form method="post" action="/account">
+<input type="hidden" name="csrf_token" value="{{ csrf }}">
+<div class="card">
+  <h2 style="margin-top:0">About you</h2>
+  <p class="small muted" style="margin-top:-4px">Used in the messages Real drafts for you.</p>
+  <div class="grid2">
+    <div><label for="name">Full name</label><input id="name" name="name" value="{{ realtor.name }}" required autocomplete="name"></div>
+    <div><label for="phone">Cell phone</label><input id="phone" name="phone" value="{{ realtor.phone|phone if realtor.phone else '' }}" placeholder="(510) 555-0100" autocomplete="tel"></div>
+    <div><label for="brokerage">Brokerage</label><input id="brokerage" name="brokerage" value="{{ realtor.brokerage or '' }}" autocomplete="organization"></div>
+    <div><label for="dre_number">License number</label><input id="dre_number" name="dre_number" value="{{ realtor.dre_number or '' }}" placeholder="DRE #"></div>
+  </div>
+  <label for="markets">Areas you work (comma separated)</label>
+  <input id="markets" name="markets" value="{{ (realtor.markets or [])|join(', ') }}" placeholder="Alameda, Oakland, San Leandro">
+  <label for="showing_availability">When you're usually available</label>
+  <input id="showing_availability" name="showing_availability" value="{{ realtor.showing_availability or '' }}" placeholder="Weekdays after 10am, Saturdays">
+  <label for="tone">How your messages should sound</label>
+  <input id="tone" name="tone" value="{{ realtor.tone or '' }}">
+  <label for="signature">Email signature</label>
+  <textarea id="signature" name="signature" rows="3" style="min-height:90px">{{ realtor.signature or '' }}</textarea>
+  <label for="timezone">Time zone</label>
+  <select id="timezone" name="timezone" onchange="document.getElementById('tz-other').hidden = this.value !== 'other'">
+    {% for z, label in zones %}<option value="{{ z }}" {{ 'selected' if z == zone }}>{{ label }} ({{ z }})</option>{% endfor %}
+    <option value="other" {{ 'selected' if zone_other }}>Other…</option>
+  </select>
+  <div id="tz-other" {{ '' if zone_other else 'hidden' }}><input name="timezone_other" value="{{ zone if zone_other else '' }}" placeholder="e.g. America/Boise" aria-label="Other time zone"></div>
+  <p class="small muted" style="margin:6px 0 0">Sets when your morning summary goes out and when quiet hours start.</p>
+  <div style="margin-top:16px"><button class="btn" type="submit">Save profile</button></div>
+</div>
+</form>
+
+<div class="card">
+  <h2 style="margin-top:0">Sign-in email</h2>
+  <p class="small muted" style="margin-top:-4px">You sign in with a link sent here. It's also where summaries and account emails go.</p>
+  <p style="margin:6px 0 10px"><b>{{ realtor.email }}</b></p>
+  <form method="post" action="/account/email" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input name="email" type="email" required placeholder="new@yourbrokerage.com" style="flex:1 1 260px" aria-label="New email" autocomplete="email">
+    <button class="btn ghost" type="submit">Change email</button>
+  </form>
+  <p class="small muted" style="margin:8px 0 0">We'll send a confirmation link to the new address, and a heads-up to this one.</p>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Security</h2>
+  <div class="spread">
+    <p class="small muted" style="margin:0;max-width:520px">Lost a phone or signed in on a shared computer? This signs you out everywhere, including here. You'll get back in with a new email link.</p>
+    <form method="post" action="/account/signout-all"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost" type="submit">Sign out of all devices</button></form>
+  </div>
+</div>
+{% endblock %}

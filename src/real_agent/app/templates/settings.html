@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block main_class %}narrow{% endblock %}
-{% block title %}Settings · Real{% endblock %}
+{% block title %}Connections · Real{% endblock %}
 {% block body %}
+{% include "_account_head.html" %}
 {% if saved %}<div class="notice">Saved.</div>{% endif %}
-<h1>Settings</h1>
-<p class="muted" style="margin-top:-6px">Your vendors, prep defaults and automations are set up in <a href="/onboarding">Setup</a>. Approval limits also live on <a href="/rules">Rules</a>.</p>
+<p class="muted" style="margin-top:-6px">Your name, cell and signature are on <a href="/account">Profile</a>. Your vendors, prep defaults and automations are set up in <a href="/onboarding">Setup</a>. Approval limits also live on <a href="/rules">Rules</a>.</p>
 <form method="post" action="/settings">
 <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
@@ -17,30 +17,11 @@
 </div>
 
 <div class="card">
-  <h2 style="margin-top:0">About you (used in drafts)</h2>
-  <div class="grid2">
-    <div><label for="name">Name</label><input id="name" name="name" value="{{ realtor.name }}" required></div>
-    <div><label for="brokerage">Brokerage</label><input id="brokerage" name="brokerage" value="{{ realtor.brokerage or '' }}"></div>
-    <div><label for="dre_number">License number</label><input id="dre_number" name="dre_number" value="{{ realtor.dre_number or '' }}"></div>
-    <div><label for="markets">Markets (comma separated)</label><input id="markets" name="markets" value="{{ (realtor.markets or [])|join(', ') }}"></div>
-  </div>
-  <label for="showing_availability">Showing availability</label>
-  <input id="showing_availability" name="showing_availability" value="{{ realtor.showing_availability or '' }}">
-  <label for="tone">Tone</label>
-  <input id="tone" name="tone" value="{{ realtor.tone or '' }}">
-  <label for="signature">Email signature</label>
-  <textarea id="signature" name="signature" rows="3">{{ realtor.signature or '' }}</textarea>
-</div>
-
-<div class="card">
   <h2 style="margin-top:0">Where leads come in and replies go out</h2>
   <label>Forward lead emails to</label>
   <div class="msg">{{ forward_to }}</div>
   <p class="small muted">Set this as the lead email in Zillow Premier Agent and the Realtor.com dashboard, or add a forwarding rule in your inbox.</p>
-  <div class="grid2">
-    <div><label for="sms_number">Business text number (Twilio)</label><input id="sms_number" name="sms_number" value="{{ channels.get('sms_number', '') }}" placeholder="+15105550199"></div>
-    <div><label for="phone">Your cell, for review alerts</label><input id="phone" name="phone" value="{{ realtor.phone or '' }}" placeholder="+15105550100"></div>
-  </div>
+  <label for="sms_number">Business text number (Twilio)</label><input id="sms_number" name="sms_number" value="{{ channels.get('sms_number', '') }}" placeholder="+15105550199">
   <label for="email_from">Send email replies from</label>
   <input id="email_from" name="email_from" type="email" value="{{ channels.get('email_from', '') }}" placeholder="you@yourdomain.com">
   <p class="small muted">Must be a verified sender in Postmark (add its DNS records once). Replies go back to your login email.</p>

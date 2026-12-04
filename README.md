@@ -161,6 +161,27 @@ to read, edit and send (or not send) that one message.
 Links are short signed tokens (`secrets.short_sign`) scoped to one message, one heads-up or the
 agent's queue, and they expire (7 days, 3 days, 36 hours). Code: `app/alerts.py`, `app/web_mobile.py`.
 
+## Account
+
+`/account` holds the realtor's own settings, in five tabs:
+
+- **Profile**: name, cell, brokerage, license, signature, time zone. Changing the sign-in email sends
+  a confirmation link to the new address and a heads-up to the old one. "Sign out of all devices"
+  bumps `realtors.session_epoch`, which every session cookie carries.
+- **Notifications**: urgent alerts and where they go (text or email), the morning summary, quiet
+  hours. Each realtor's time zone drives the sweep and alerts (falls back to `APP_TIMEZONE`).
+- **Connections**: the older `/settings` page (lead channels, CRM, reply mode).
+- **Plan and billing**: the plan (free pilot for now), this month's usage, and where Stripe
+  checkout plugs in once billing opens. No card details ever touch Real.
+- **Legal and your data**: accept the current terms, download everything as JSON, or delete the
+  account. Deleting stops every message for the account at once (`senders.ACCOUNT_PURPOSES` are the
+  only exceptions), signs out everywhere, and leaves 30 days to change your mind.
+
+`/terms` and `/privacy` are public, since Twilio's A2P review asks for them. They're drafts: have a
+lawyer review them before launch, and set `LEGAL_NAME`, `SUPPORT_EMAIL` and `GOVERNING_STATE`. Bump
+`account.TERMS_VERSION` when they change materially; signed-in realtors then see a banner asking them
+to accept again. Code: `app/account.py`, `app/web_account.py`.
+
 ## Command line
 
 The original CLI still works on the bundled sample files:
