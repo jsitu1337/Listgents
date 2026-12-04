@@ -41,7 +41,8 @@ def test_every_account_tab_loads_and_nav_points_to_account(tmp_path):
         r = c.get(path)
         assert r.status_code == 200, path
         assert 'href="/account/billing"' in r.text  # tabs present
-    assert '>Account</a>' in c.get("/listings").text
+    page = c.get("/listings").text
+    assert 'class="who me"' in page and 'href="/account/billing"' in page and ">Account</a>" not in page
     assert "Free" in c.get("/account/billing").text and "No card on file" in c.get("/account/billing").text
 
 
