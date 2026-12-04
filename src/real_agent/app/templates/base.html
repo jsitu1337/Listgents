@@ -44,6 +44,7 @@ h3{font-size:16px;margin:0 0 4px}
 .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
 .btn.ghost:hover{border-color:var(--ink)}
 .btn.small{min-height:34px;padding:5px 12px;font-size:13.5px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
 .btn.link{background:none;border:0;color:var(--soft);padding:5px 6px;min-height:0;font-weight:500;text-decoration:underline}
 .btn:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 label{display:block;font-size:13.5px;font-weight:600;margin:12px 0 4px}
@@ -70,6 +71,17 @@ th{color:var(--soft);font-weight:600;font-size:12.5px;text-transform:uppercase;l
 .notice{background:var(--accentbg);color:var(--accent);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14.5px}
 .err{background:var(--latebg);color:var(--late);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14.5px}
 .who form{display:inline}
+.me{position:relative}.me summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;padding:5px 10px 5px 5px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.me summary::-webkit-details-marker{display:none}.me summary:hover,.me[open] summary{border-color:var(--soft)}
+.me .avatar{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:600;font-size:13px}
+.me .caret{font-size:11px;color:var(--soft)}
+.me .menu{position:absolute;right:0;top:calc(100% + 8px);min-width:240px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.12);padding:6px;z-index:50}
+.me .menu-head{padding:10px 12px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;display:flex;flex-direction:column;gap:2px}.me .menu-head span{font-size:13px;color:var(--soft)}
+.me .menu a,.me .menu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:9px;color:var(--ink);text-decoration:none;font:inherit;font-size:14px;background:none;border:0;cursor:pointer}
+.me .menu a:hover,.me .menu button:hover,.me .menu a.on{background:var(--sunk)}
+.me .menu form{display:block;border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+@media(max-width:700px){.me .me-name{display:none}}
+footer.site{text-align:center;font-size:13px;color:var(--soft);padding:0 0 28px}footer.site a{color:var(--soft)}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 16px}
 .crumbs{font-size:13.5px;color:var(--soft);margin-bottom:6px}.crumbs a{text-decoration:none}.crumbs a:hover{text-decoration:underline}
 .bar{height:6px;border-radius:99px;background:var(--sunk);overflow:hidden}.bar>i{display:block;height:100%;background:var(--accent);border-radius:99px}
@@ -232,19 +244,37 @@ main.m{padding-top:14px}
     <a href="/rules" class="{{ 'on' if p.startswith('/rules') }}">Rules</a>
     <a href="/inbox" class="{{ 'on' if p.startswith('/inbox') or p.startswith('/i/') }}">Leads{% if leads_count %} <span class="count">{{ leads_count }}</span>{% endif %}</a>
     <a href="/briefing" class="{{ 'on' if p.startswith('/briefing') }}">Briefing</a>
-    <a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">Settings</a>
     {% if cfg.dev_mode %}<a href="/dev" class="{{ 'on' if p.startswith('/dev') }}">Dev</a>{% endif %}
   </nav>
-  <div class="who">{{ realtor.name }}
-    <form method="post" action="/logout" style="margin:0"><button class="btn ghost small" type="submit">Sign out</button></form>
-  </div>
+  <details class="who me">
+    <summary aria-label="Account menu"><span class="avatar">{{ realtor.name[:1]|upper }}</span><span class="me-name">{{ realtor.name }}</span><span class="caret">▾</span></summary>
+    <div class="menu" role="menu">
+      <div class="menu-head"><b>{{ realtor.name }}</b><span>{{ realtor.email }}</span></div>
+      <a role="menuitem" href="/account" class="{{ 'on' if p == '/account' }}">Profile</a>
+      <a role="menuitem" href="/account/notifications" class="{{ 'on' if p.startswith('/account/notifications') }}">Notifications</a>
+      <a role="menuitem" href="/settings" class="{{ 'on' if p.startswith('/settings') }}">Connections</a>
+      <a role="menuitem" href="/account/billing" class="{{ 'on' if p.startswith('/account/billing') }}">Plan and billing</a>
+      <a role="menuitem" href="/account/legal" class="{{ 'on' if p.startswith('/account/legal') }}">Legal and your data</a>
+      <form method="post" action="/logout"><button role="menuitem" type="submit">Sign out</button></form>
+    </div>
+  </details>
+  <script>
+  document.addEventListener('click', e => { document.querySelectorAll('details.me[open]').forEach(d => { if (!d.contains(e.target)) d.open = false }) });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('details.me[open]').forEach(d => { d.open = false; d.querySelector('summary').focus() }) });
+  </script>
   {% elif cfg.dev_mode %}<nav><a href="/login">Sign in</a><a href="/dev" class="{{ 'on' if request.url.path.startswith('/dev') }}">Dev</a></nav>{% endif %}
 </header>
 <main class="{% block main_class %}{% endblock %}">
 {% if dummy %}
 <div class="dummy"><b>Test mode.</b> {{ dummy|length }} of {{ cfg.integration_status()|length }} connections not set up, so nothing is really sent{% if not cfg.llm_live %} and drafts come from a rule-based stand-in, not Claude{% endif %}.{% if cfg.dev_mode %} <a href="/dev">Details</a>{% endif %}</div>
 {% endif %}
+{% if deleting %}
+<div class="err">Your account is set to be deleted on {{ deleting|fmt('%b %-d') }}, and Real has stopped sending messages for you. <a href="/account/legal">Keep my account</a></div>
+{% elif terms_due %}
+<div class="notice">{% if realtor.terms_version %}We've updated our Terms of Service and Privacy Policy.{% else %}Please review our Terms of Service and Privacy Policy.{% endif %} <a href="/account/legal?next={{ request.url.path|urlencode }}">Review and accept</a></div>
+{% endif %}
 {% block body %}{% endblock %}
 </main>
+<footer class="site"><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></footer>
 </body>
 </html>

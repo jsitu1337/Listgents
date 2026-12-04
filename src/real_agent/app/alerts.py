@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -43,22 +42,21 @@ def queue_link(cfg, realtor_id: str) -> str:
     return f"{cfg.app_base_url}/m/q/{sec.short_sign(cfg.app_secret, 'm_queue', realtor_id, QUEUE_TTL)}"
 
 
-def _local_hour(cfg, at: datetime | None) -> int:
-    try:
-        tz = ZoneInfo(cfg.timezone)
-    except Exception:
-        tz = ZoneInfo("UTC")
-    return (at or datetime.now(timezone.utc)).astimezone(tz).hour
+def _local_hour(cfg, at: datetime | None, realtor: Realtor | None = None) -> int:
+    from real_agent.app.account import tz_for
+
+    return (at or datetime.now(timezone.utc)).astimezone(tz_for(cfg, realtor)).hour
 
 
 def notify_pending(db: Session, svc, realtor: Realtor, at: datetime | None = None) -> int:
     """Text the agent every urgent heads-up not sent yet. Returns how many went out."""
+    from real_agent.app.account import alert_channel
     from real_agent.app.proactive import Prefs
 
     st = co.settings_for(db, realtor.id)
     if st.urgent_alerts is False:
         return 0
-    if Prefs.of(st).quiet(_local_hour(svc.cfg, at)):
+    if Prefs.of(st).quiet(_local_hour(svc.cfg, at, realtor)):
         return 0  # held; the next sweep after quiet hours sends it
     sent = 0
     for n in db.scalars(select(Nudge).where(Nudge.realtor_id == realtor.id, Nudge.audience == "realtor",
@@ -67,7 +65,7 @@ def notify_pending(db: Session, svc, realtor: Realtor, at: datetime | None = Non
         link = (f"{svc.cfg.app_base_url}/listings/{n.listing_id}" if n.kind == "late"
                 else nudge_link(svc.cfg, n.id))
         text = n.text if len(n.text) <= SMS_TEXT_MAX else n.text[:SMS_TEXT_MAX - 1].rstrip() + "…"
-        if realtor.phone:
+        if alert_channel(realtor) == "sms":
             msg = Outgoing("sms", realtor.phone, f"Real: {text} {link}")
         else:
             msg = Outgoing("email", realtor.email, f"{n.text}\n\n{link}", subject=f"Needs you now: {text[:70]}")

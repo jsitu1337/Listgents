@@ -4,6 +4,8 @@
 {% block body %}
 <h1>Sign in</h1>
 {% if sent %}<div class="notice">If that email has an account, a sign-in link is on its way. It expires in 15 minutes.{% if cfg.dev_mode and not cfg.email_send_live %} Email isn't connected yet, so the link is in the <a href="/dev">dev outbox</a>.{% endif %}</div>{% endif %}
+{% if request.query_params.get('signed_out') %}<div class="notice">You're signed out on every device. Request a new link to sign back in.</div>{% endif %}
+{% if request.query_params.get('deleted') %}<div class="notice">Your account is scheduled for deletion. Changed your mind? Sign in within 30 days and choose "Keep my account".</div>{% endif %}
 {% if request.query_params.get('expired') %}<div class="err">That link expired or was already used. Request a new one.</div>{% endif %}
 <div class="card">
   <form method="post" action="/login">

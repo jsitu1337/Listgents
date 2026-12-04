@@ -133,7 +133,7 @@ def alerts_sent(s):
 
 def test_vendor_backing_out_texts_the_agent_with_a_link(monkeypatch):
     s, alex, svc = setup()
-    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at: 10)
+    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at, realtor=None: 10)
     l, t, qs, vm = booked_with_reply(s, alex, svc, "So sorry, I can't make it after all.")
     vi.process_vendor_reply(s, svc, vm.id, TODAY)
     n = s.scalar(select(Nudge).where(Nudge.kind == "backed_out"))
@@ -145,11 +145,11 @@ def test_vendor_backing_out_texts_the_agent_with_a_link(monkeypatch):
 
 def test_alerts_wait_for_quiet_hours_and_can_be_turned_off(monkeypatch):
     s, alex, svc = setup()
-    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at: 22)
+    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at, realtor=None: 22)
     l, t, qs, vm = booked_with_reply(s, alex, svc, "Sorry, can't do it anymore.")
     vi.process_vendor_reply(s, svc, vm.id, TODAY)
     assert not alerts_sent(s)
-    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at: 9)
+    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at, realtor=None: 9)
     sweep(s, svc, at=at_hour(9, 1).astimezone(timezone.utc))
     assert len([m for m in alerts_sent(s) if "can't do interior paint" in m.body]) == 1
     co.settings_for(s, alex.id).urgent_alerts = False
@@ -160,7 +160,7 @@ def test_alerts_wait_for_quiet_hours_and_can_be_turned_off(monkeypatch):
 
 def test_price_change_on_booked_job_is_urgent(monkeypatch):
     s, alex, svc = setup()
-    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at: 10)
+    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at, realtor=None: 10)
     l, t, qs, vm = booked_with_reply(s, alex, svc, "Turns out it's $3,900 with the trim.")
     vi.process_vendor_reply(s, svc, vm.id, TODAY)
     n = s.scalar(select(Nudge).where(Nudge.kind == "price_change"))
@@ -169,7 +169,7 @@ def test_price_change_on_booked_job_is_urgent(monkeypatch):
 
 def test_late_listing_alert_goes_out_once(monkeypatch):
     s, alex, svc = setup()
-    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at: 10)
+    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at, realtor=None: 10)
     sweep(s, svc, at=at_hour(10).astimezone(timezone.utc))
     sweep(s, svc, at=at_hour(11).astimezone(timezone.utc))
     late = [m for m in alerts_sent(s) if "88 Harbor Rd" in m.body]
@@ -211,7 +211,7 @@ def test_phone_link_sends_a_message_without_signing_in(tmp_path):
 
 def test_phone_link_cancels_vendor_who_backed_out(tmp_path, monkeypatch):
     app, c, cfg = app_client(tmp_path)
-    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at: 10)
+    monkeypatch.setattr(alerts, "_local_hour", lambda cfg, at, realtor=None: 10)
     with app.state.db.session() as s:
         alex = s.scalar(select(Realtor).where(Realtor.email == "alex@example.com"))
         svc = app.state.svc

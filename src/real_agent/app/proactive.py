@@ -20,7 +20,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -375,12 +374,9 @@ def _digest(c: Ctx) -> None:
 # --- the sweep ---------------------------------------------------------------------------------------
 
 def sweep(db: Session, svc, at: datetime | None = None, realtor_id: str | None = None) -> SweepReport:
+    from real_agent.app.account import tz_for
+
     at = at or datetime.now(timezone.utc)
-    try:
-        tz = ZoneInfo(svc.cfg.timezone)
-    except Exception:
-        tz = ZoneInfo("UTC")
-    local = at.astimezone(tz)
     now_utc = at.astimezone(timezone.utc).replace(tzinfo=None)
     report = SweepReport()
     stmt = select(Realtor).where(Realtor.id.in_(select(CoordListing.realtor_id)))
@@ -388,6 +384,9 @@ def sweep(db: Session, svc, at: datetime | None = None, realtor_id: str | None =
         stmt = stmt.where(Realtor.id == realtor_id)
     for realtor in db.scalars(stmt).all():
         report.realtors += 1
+        if realtor.deletion_requested_at:
+            continue  # account is closing: no more messages go out for it
+        local = at.astimezone(tz_for(svc.cfg, realtor))
         c = Ctx(db, svc, realtor, Prefs.of(co.settings_for(db, realtor.id)), local, now_utc, report)
         try:
             if not c.prefs.quiet(local.hour):

@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from real_agent.app.crm import import_book
+from real_agent.app.account import TERMS_VERSION
 from real_agent.app.db import Channel, CrmConnection, Realtor, now
 from real_agent.app.seed_listings import seed_listings
 from real_agent.connectors.sample import DEFAULT_SAMPLE_PATH, JsonCRMConnector
@@ -47,6 +48,8 @@ def seed_demo(db: Session, crm_path: str | Path = DEFAULT_SAMPLE_PATH) -> Realto
         ai_disclosure=profile["ai_disclosure"],
         mode="draft_only",
         onboarded_at=now(),
+        terms_version=TERMS_VERSION,
+        terms_accepted_at=now(),
     )
     db.add(alex)
     db.flush()

@@ -23,6 +23,10 @@ class SendError(RuntimeError):
     pass
 
 
+# Messages about the account itself still go out while it's scheduled for deletion.
+ACCOUNT_PURPOSES = {"login_link", "email_change", "account"}
+
+
 @dataclass
 class Outgoing:
     channel: str  # email | sms
@@ -95,7 +99,9 @@ class Outbox:
         row = MessageOut(realtor_id=realtor.id, inquiry_id=inquiry_id, purpose=purpose, channel=msg.channel,
                          to=msg.to, from_=msg.from_, subject=msg.subject, body=msg.body, edited=edited,
                          provider="dry_run", status="logged")
-        if client is not None:
+        if realtor.deletion_requested_at and purpose not in ACCOUNT_PURPOSES:
+            row.status, row.error = "failed", "Account is scheduled for deletion; nothing is sent for it."
+        elif client is not None:
             row.provider = "postmark" if msg.channel == "email" else "twilio"
             try:
                 row.provider_id = client.send(msg)

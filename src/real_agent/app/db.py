@@ -55,6 +55,14 @@ class Realtor(Base):
     mode: Mapped[str] = mapped_column(String(16), default="draft_only")  # draft_only | auto_safe
     onboarded_at: Mapped[datetime | None] = mapped_column(DateTime)  # finished first-run setup
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    # --- account ---------------------------------------------------------------------------
+    timezone: Mapped[str | None] = mapped_column(String(64))  # IANA name; blank = the app default
+    alert_channel: Mapped[str | None] = mapped_column(String(8))  # sms | email; blank = text if a cell is set
+    session_epoch: Mapped[int] = mapped_column(Integer, default=0)  # bump to sign out every device
+    plan: Mapped[str] = mapped_column(String(16), default="pilot")  # pilot | solo | team
+    terms_version: Mapped[str | None] = mapped_column(String(16))  # version of the terms they accepted
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime)
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     def profile(self) -> dict:
         """The realtor block the model sees."""

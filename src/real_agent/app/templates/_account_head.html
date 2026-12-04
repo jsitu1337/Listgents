@@ -1,0 +1,6 @@
+{# Account tabs. Expects tabs, tab. #}
+<p class="eyebrow">Your account</p>
+<h1>{% for key, label, href in tabs %}{% if key == tab %}{{ label }}{% endif %}{% endfor %}</h1>
+<nav class="tabs" aria-label="Account sections">
+  {% for key, label, href in tabs %}<a href="{{ href }}" class="{{ 'on' if key == tab }}" {{ 'aria-current=page' if key == tab }}>{{ label }}</a>{% endfor %}
+</nav>
