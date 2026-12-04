@@ -161,6 +161,13 @@ to read, edit and send (or not send) that one message.
 Links are short signed tokens (`secrets.short_sign`) scoped to one message, one heads-up or the
 agent's queue, and they expire (7 days, 3 days, 36 hours). Code: `app/alerts.py`, `app/web_mobile.py`.
 
+## Landing page
+
+`/` is the public landing page (`templates/landing.html`, `app/web_landing.py`). Visitors see it with
+**Sign in** at top right (to `/login`); signed-in agents go straight to `/listings`. Its early-access
+form saves to the `pilot_requests` table (one row per email; a hidden field turns bots away). The page's
+screenshots live in `app/static/landing/` and are served from `/static`.
+
 ## Account
 
 `/account` holds the realtor's own settings, in five tabs:

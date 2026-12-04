@@ -391,6 +391,22 @@ class Nudge(Base):
     notified_at: Mapped[datetime | None] = mapped_column(DateTime)  # urgent ones are texted to the agent right away
 
 
+class PilotRequest(Base):
+    """An agent who asked for early access from the public landing page."""
+
+    __tablename__ = "pilot_requests"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(254), index=True)
+    brokerage: Mapped[str | None] = mapped_column(String(160))
+    city: Mapped[str | None] = mapped_column(String(120))
+    listings_per_year: Mapped[str | None] = mapped_column(String(16))  # 1-5 | 6-15 | 16-40 | 40+
+    phone: Mapped[str | None] = mapped_column(String(32))
+    note: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12), default="new", index=True)  # new | contacted | pilot | not_now
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
 class CoordSettings(Base):
     """The realtor's approval rules for the coordinator."""
 

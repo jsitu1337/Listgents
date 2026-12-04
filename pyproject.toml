@@ -32,7 +32,7 @@ real-agent = "real_agent.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"real_agent.app" = ["templates/*.html"]
+"real_agent.app" = ["templates/*.html", "static/*/*"]
 "real_agent.migrations" = ["script.py.mako"]
 "real_agent.prompts" = ["*.md"]
 
