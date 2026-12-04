@@ -19,10 +19,14 @@ from listgents.app.db import PilotRequest, Realtor, log_event
 STATIC = Path(__file__).parent / "static"
 VOLUMES = ["1–5", "6–15", "16–40", "40+"]
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-DEMO_VIDEOS = {
-    "animated": "https://drive.google.com/file/d/1S_V60cnIXZAZyR9C8F6Ttnr8m_E_WJ9w/view?usp=sharing",
-    "walkthrough": "https://drive.google.com/file/d/1Iv4u98DPFD4lE1x-XAIuzFaI4gDYo_VW/view?usp=sharing",
-}
+DEMO_VIDEOS = [  # hosted from /static/demo so they play on the page (no Drive sign-in, works on phones)
+    {"key": "overview", "tab": "1-minute overview", "src": "/static/demo/listgents-overview.mp4",
+     "poster": "/static/demo/overview-poster.webp",
+     "title": "Listgents in one minute: texting vendors, reading replies and building the prep plan"},
+    {"key": "walkthrough", "tab": "Inside the app", "src": "/static/demo/listgents-walkthrough.mp4",
+     "poster": "/static/demo/walkthrough-poster.webp",
+     "title": "A narrated walkthrough of the Listgents app: dashboard, quotes, drafts and the prep schedule"},
+]
 CALENDLY = "https://calendly.com/jsitu-ca/30min"
 
 

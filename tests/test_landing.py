@@ -66,3 +66,18 @@ def test_favicon_served_and_linked(tmp_path):
         assert c.get(path).status_code == 200, path
     for page in ("/", "/login", "/terms"):
         assert 'href="/static/brand/icon.svg"' in c.get(page).text, page
+
+
+def test_demo_videos_on_page_and_streamable(tmp_path):
+    from fastapi.testclient import TestClient
+    from listgents.app.config import AppConfig
+    from listgents.app.web import create_app
+    c = TestClient(create_app(AppConfig(database_url=f"sqlite:///{tmp_path}/d.db"), start_worker=False))
+    page = c.get("/").text
+    assert page.count('id="demo"') == 1 and "data-play" not in page and "drive.google.com" not in page
+    assert "calendly.com/jsitu-ca" in page
+    for v in ("listgents-overview.mp4", "listgents-walkthrough.mp4"):
+        assert v in page
+        r = c.get(f"/static/demo/{v}", headers={"Range": "bytes=0-1023"})
+        assert r.status_code == 206 and len(r.content) == 1024  # Safari and iPhones need byte ranges
+    assert c.get("/static/demo/overview-poster.webp").status_code == 200
