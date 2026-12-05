@@ -87,6 +87,7 @@ class AppConfig:
     stripe_secret_key: str = ""  # billing is off until the key, webhook secret and price are all set
     stripe_webhook_secret: str = ""
     stripe_price_id: str = ""  # a one-time price: what each listing after the free ones costs
+    stripe_publishable_key: str = ""  # pk_...: shows Stripe's card form in a pop-up; without it, a Stripe page
     free_listings: int = 1
     google_places_api_key: str = ""  # finds local vendors near a listing; blank = the feature is hidden
     vendor_searches_per_month: int = 500  # Google's Text Search (Enterprise) is free for the first 1,000 a month
@@ -132,6 +133,7 @@ class AppConfig:
             stripe_secret_key=_env("STRIPE_SECRET_KEY"),
             stripe_webhook_secret=_env("STRIPE_WEBHOOK_SECRET"),
             stripe_price_id=_env("STRIPE_PRICE_ID"),
+            stripe_publishable_key=_env("STRIPE_PUBLISHABLE_KEY"),
             free_listings=int(_env("FREE_LISTINGS", "1") or 1),
             vendor_searches_per_month=int(_env("VENDOR_SEARCHES_PER_MONTH", "500") or 500),
             resend_webhook_secret=_env("RESEND_WEBHOOK_SECRET"),

@@ -52,6 +52,8 @@ class FakeStripe:
         if path == "/v1/checkout/sessions" and req.method == "POST":
             form = dict(httpx.QueryParams(req.content.decode()))
             self.created.append(form)
+            if form.get("ui_mode") == "embedded_page":
+                return httpx.Response(200, json={"id": "cs_pop", "client_secret": "cs_pop_secret_x", "url": None})
             return httpx.Response(200, json={"id": "cs_new", "url": "https://checkout.stripe.com/c/pay/cs_new"})
         m = re.match(r"/v1/checkout/sessions/(cs_\w+)", path)
         if m and m.group(1) in self.sessions:
@@ -428,3 +430,30 @@ def test_a_stripe_error_on_add_card_shows_in_the_cards_section(tmp_path):
     page = c.get(r.headers["location"]).text
     cards = page[page.index('id="cards"'):page.index('id="invoices"')]
     assert "The parameter is no longer supported." in cards
+
+
+def test_add_card_in_a_popup(tmp_path):
+    app, c, fake, rid = setup(tmp_path)
+    assert 'id="card-dlg"' not in c.get("/account/billing").text  # no publishable key: Stripe's own page instead
+    app.state.cfg.stripe_publishable_key = "pk_test_123"
+    page = c.get("/account/billing").text
+    assert 'id="card-dlg"' in page and '"pk_test_123"' in page and "js.stripe.com/v3" in page
+    t = tok(c, "/account/billing")
+    r = c.post("/account/billing/cards/popup", data={"csrf_token": t}).json()
+    assert r == {"ok": True, "session_id": "cs_pop", "client_secret": "cs_pop_secret_x"}
+    sent = fake.created[-1]
+    assert sent["ui_mode"] == "embedded_page" and sent["redirect_on_completion"] == "never"
+    assert sent["mode"] == "setup" and sent["customer"] == "cus_new" and "success_url" not in sent
+    fake.card("pm_p", "cus_new", "0611")
+    fake.sessions["cs_pop"] = {"id": "cs_pop", "mode": "setup", "customer": "cus_new",
+                               "setup_intent": {"status": "succeeded", "payment_method": "pm_p"}}
+    r = c.post("/account/billing/cards/popup/done", data={"csrf_token": t, "session_id": "cs_pop"}).json()
+    assert r["ok"] and r["go"].startswith("/account/billing?card_msg=")
+    assert fake.customers["cus_new"]["invoice_settings"]["default_payment_method"] == "pm_p"
+    assert "Card saved and set as your default." in c.get(r["go"]).text
+    # a session that didn't save a card
+    fake.sessions["cs_bad"] = {"id": "cs_bad", "mode": "setup", "customer": "cus_new",
+                               "setup_intent": {"status": "requires_payment_method", "payment_method": None}}
+    r = c.post("/account/billing/cards/popup/done", data={"csrf_token": t, "session_id": "cs_bad"})
+    assert r.status_code == 400 and not r.json()["ok"]
+    assert c.post("/account/billing/cards/popup", data={"csrf_token": "bad"}).status_code in (400, 403)

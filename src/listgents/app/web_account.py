@@ -187,7 +187,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg, svc, database) -> N
                     usage=acct.usage(db, realtor, cfg), allow=bl.allowance(db, cfg, stripe, realtor),
                     price=app.state.listing_price(), on=stripe.enabled, history=history,
                     rows=bl.invoice_rows(history, invoices), cards=cards, stripe_error=stripe_error,
-                    card_error=card_error, card_msg=card_msg,
+                    card_error=card_error, card_msg=card_msg, stripe_pk=cfg.stripe_publishable_key,
                     error=error, msg=msg, refundable={c.id: bl.refund_deadline(db, c) for c in history
                                                       if bl.can_request_refund(db, c)})
 
