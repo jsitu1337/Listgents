@@ -26,6 +26,7 @@ from listgents.app.ingest import ingest_postmark, ingest_twilio
 from listgents.app.seed import e164
 from listgents.app import vendor_finder as vf
 from listgents.app import listing_context as lc
+from listgents.app import billing as bl
 from listgents.dates import fmt
 
 STAGE_LABELS = {"pitch": "Pitch", "signed": "Signed", "prep": "In prep", "live": "Live",
@@ -158,8 +159,10 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         return JSONResponse({"ok": True, "facts": facts.as_dict(), "summary": summary(facts)})
 
     @app.get("/listings/new", response_class=HTMLResponse)
-    def listing_new(request: Request, ctx=Depends(current), error: str = ""):
+    def listing_new(request: Request, ctx=Depends(current), error: str = "", paid: int = 0):
         realtor, csrf, db = ctx
+        if not bl.allowance(db, cfg, app.state.stripe, realtor).can_create:
+            return RedirectResponse("/billing/new-listing", status_code=303)
         today = today_fn()
         have = {t for (t,) in db.execute(select(Vendor.trade).where(Vendor.realtor_id == realtor.id)).all()}
         st = co.settings_for(db, realtor.id)
@@ -169,7 +172,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             "defaults": co.default_items(st), "default_notes": st.default_item_notes or {},
             "error": error, "default_start": today + timedelta(days=1),
             "default_live": today + timedelta(days=co.days_to_live(st)),
-            "lookup_on": lookup_svc.enabled, "home_types": HOME_TYPES})
+            "lookup_on": lookup_svc.enabled, "home_types": HOME_TYPES,
+            "paid": paid, "allow": bl.allowance(db, cfg, app.state.stripe, realtor)})
 
     @app.post("/listings/new")
     async def listing_create(request: Request, ctx=Depends(current)):
@@ -184,6 +188,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             return back("/listings/new", error="Check the dates.")
         if not address:
             return back("/listings/new", error="Address is required.")
+        if not bl.allowance(db, cfg, app.state.stripe, realtor).can_create:
+            return RedirectResponse("/billing/new-listing", status_code=303)
         scope = {k for k in form.getlist("scope") if k in co.ITEMS}
         notes = {k[5:]: v for k, v in form.items() if k.startswith("note_") and k[5:] in co.ITEMS and v.strip()}
         listing = co.create_listing(
@@ -193,6 +199,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             seller_email=(form.get("seller_email") or "").strip() or None,
             seller_phone=e164(form.get("seller_phone")), list_price=_int(form.get("list_price")),
             access_notes=(form.get("access_notes") or "").strip() or None, **_home_fields(form))
+        bl.use_credit(db, cfg, app.state.stripe, realtor, listing)
         db.commit()
         auto_find(db, realtor, listing)
         note = ""

@@ -43,7 +43,7 @@ def test_every_account_tab_loads_and_nav_points_to_account(tmp_path):
         assert 'href="/account/billing"' in r.text  # tabs present
     page = c.get("/listings").text
     assert 'class="who me"' in page and 'href="/account/billing"' in page and ">Account</a>" not in page
-    assert "Free" in c.get("/account/billing").text and "No card on file" in c.get("/account/billing").text
+    assert "free pilot" in c.get("/account/billing").text  # billing not set up: unlimited listings
 
 
 def test_public_legal_pages_need_no_sign_in(tmp_path):

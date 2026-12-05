@@ -84,6 +84,10 @@ class AppConfig:
     leads_enabled: bool = True
     admin_emails: str = ""
     rentcast_api_key: str = ""  # home details by address (public records); blank = agents type them in
+    stripe_secret_key: str = ""  # billing is off until the key, webhook secret and price are all set
+    stripe_webhook_secret: str = ""
+    stripe_price_id: str = ""  # a one-time price: what each listing after the free ones costs
+    free_listings: int = 1
     google_places_api_key: str = ""  # finds local vendors near a listing; blank = the feature is hidden
     vendor_searches_per_month: int = 500  # Google's Text Search (Enterprise) is free for the first 1,000 a month
     property_lookups_per_month: int = 45  # stay under the free plan's 50  # comma-separated; who can approve agents at /admin (falls back to NOTIFY_EMAIL)
@@ -125,6 +129,10 @@ class AppConfig:
             rentcast_api_key=_env("RENTCAST_API_KEY"),
             property_lookups_per_month=int(_env("PROPERTY_LOOKUPS_PER_MONTH", "45") or 45),
             google_places_api_key=_env("GOOGLE_PLACES_API_KEY"),
+            stripe_secret_key=_env("STRIPE_SECRET_KEY"),
+            stripe_webhook_secret=_env("STRIPE_WEBHOOK_SECRET"),
+            stripe_price_id=_env("STRIPE_PRICE_ID"),
+            free_listings=int(_env("FREE_LISTINGS", "1") or 1),
             vendor_searches_per_month=int(_env("VENDOR_SEARCHES_PER_MONTH", "500") or 500),
             resend_webhook_secret=_env("RESEND_WEBHOOK_SECRET"),
             resend_inbound_address=_env("RESEND_INBOUND_ADDRESS"),

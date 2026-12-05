@@ -65,6 +65,7 @@ class Realtor(Base):
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime)
     deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime)
     deactivated_at: Mapped[datetime | None] = mapped_column(DateTime)  # turned off by an admin; data kept
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(64))
     # --- sign-in -----------------------------------------------------------------------------
     password_hash: Mapped[str | None] = mapped_column(String(255))  # scrypt; blank = no password yet
     password_set_at: Mapped[datetime | None] = mapped_column(DateTime)
@@ -301,6 +302,29 @@ class Vendor(Base):
     notes: Mapped[str | None] = mapped_column(Text)
     service_areas: Mapped[list | None] = mapped_column(JSON)  # cities (or ZIPs) they work in; empty = anywhere
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class ListingCredit(Base):
+    """One listing an agent can create past their free one: bought through Stripe Checkout or comped."""
+
+    __tablename__ = "listing_credits"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    source: Mapped[str] = mapped_column(String(8))  # stripe | comp
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | paid | comped | refunded
+    stripe_session_id: Mapped[str | None] = mapped_column(String(128), unique=True)
+    payment_intent: Mapped[str | None] = mapped_column(String(64), index=True)
+    amount_cents: Mapped[int | None] = mapped_column(Integer)
+    currency: Mapped[str | None] = mapped_column(String(8))
+    receipt_url: Mapped[str | None] = mapped_column(String(500))
+    note: Mapped[str | None] = mapped_column(String(200))
+    listing_id: Mapped[str | None] = mapped_column(ForeignKey("coord_listings.id"))  # set when used
+    refund_status: Mapped[str | None] = mapped_column(String(10))  # requested | refunded | declined
+    refund_reason: Mapped[str | None] = mapped_column(Text)
+    refund_requested_at: Mapped[datetime | None] = mapped_column(DateTime)
+    refund_decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class VendorSuggestion(Base):

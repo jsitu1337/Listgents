@@ -1,38 +1,71 @@
 {% extends "base.html" %}
 {% block main_class %}narrow{% endblock %}
-{% block title %}Plan and billing · Listgents{% endblock %}
+{% block title %}Billing · Listgents{% endblock %}
 {% block style %}
-.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 12px}
-.plan{border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--card)}
-.plan.on{border-color:var(--accent);background:var(--accentbg)}
-.plan .price{font:600 22px/1.2 var(--serif);margin:4px 0}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .stats div{background:var(--sunk);border-radius:10px;padding:10px 12px}.stats b{display:block;font:600 22px/1.2 var(--serif)}
-@media(max-width:700px){.plans,.stats{grid-template-columns:minmax(0,1fr)}}
+.bill td,.bill th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+.bill th{color:var(--soft);font-weight:600;font-size:12.5px}.bill tr:last-child td{border-bottom:0}
+.bill{width:100%;border-collapse:collapse}
+.bill tr:has(+ .refund-row) td{border-bottom:0}.refund-row td{padding-top:0}
+details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{width:100%;min-height:0;height:auto}
+@media(max-width:700px){.stats{grid-template-columns:minmax(0,1fr)}}
 {% endblock %}
 {% block body %}
 {% include "_account_head.html" %}
+{% if error %}<div class="err">{{ error }}</div>{% endif %}
+{% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
 
 <div class="card">
-  <div class="spread"><h2 style="margin:0">Your plan</h2><span class="pill ok">{{ plan.name }}</span></div>
-  <p class="muted" style="margin:6px 0 14px">{{ plan.blurb }}</p>
-  <div class="plans">
-    {% for p in plans %}
-    <div class="plan {{ 'on' if p.key == plan.key }}">
-      <b>{{ p.name }}</b>{% if p.key == plan.key %} <span class="small muted">· current</span>{% endif %}
-      <div class="price">{{ p.price }}</div>
-      <div class="small muted">{{ p.blurb }}</div>
-    </div>
-    {% endfor %}
+  <h2 style="margin-top:0">How billing works</h2>
+  {% if not on %}
+  <p style="margin:0">You're on the free pilot: unlimited listings, no card needed. We'll email you before anything changes.</p>
+  {% elif allow.exempt %}
+  <p style="margin:0">Your account isn't billed.</p>
+  {% else %}
+  <p style="margin:0 0 6px">Your first listing is free. Each listing after that is a one-time payment{% if price %} of <b>{{ price.label }}</b>{% endif %}. No subscription, nothing recurring.</p>
+  <div class="stats" style="margin-top:12px">
+    <div><span class="small muted">Free listing</span><b>{{ "Available" if allow.free_left else "Used" }}</b></div>
+    <div><span class="small muted">Listing credits</span><b>{{ allow.credits }}</b><span class="tiny muted">paid, not used yet</span></div>
+    <div><span class="small muted">Listings created</span><b>{{ allow.made }}</b></div>
   </div>
-  <p class="small muted" style="margin:0">Paid plans open after the pilot. We'll email you before anything changes, and nothing is ever charged without you choosing a plan.</p>
+  {% if not allow.can_create %}<p style="margin:14px 0 0"><a class="btn" href="/billing/new-listing">Add a listing{% if price %} · {{ price.label }}{% endif %}</a></p>{% endif %}
+  <p class="small muted" style="margin:12px 0 0">Payments are made on Stripe's secure checkout page. Listgents never sees or stores your card number.</p>
+  {% endif %}
 </div>
 
 <div class="card">
-  <h2 style="margin-top:0">Payment method</h2>
-  <p style="margin:0 0 6px">No card on file.</p>
-  <p class="small muted" style="margin:0 0 12px">When billing opens, you'll add a card on Stripe's secure checkout page. Listgents never sees or stores your card number. From there you can update your card, download receipts or cancel anytime.</p>
-  <button class="btn ghost" type="button" disabled title="Opens after the pilot">Add payment method</button>
+  <h2 style="margin-top:0">Payments</h2>
+  {% if history %}
+  <table class="bill">
+    <thead><tr><th>Date</th><th>What</th><th>Amount</th><th></th></tr></thead>
+    <tbody>
+    {% for c in history %}
+    <tr>
+      <td>{{ (c.paid_at or c.created_at)|local('%b %-d, %Y') }}</td>
+      <td>{% if c.source == 'comp' %}Listing credit (complimentary){% else %}One listing{% endif %}{% if c.status == 'refunded' %} <span class="small muted">· refunded</span>{% elif c.listing_id %} <span class="small muted">· used</span>{% endif %}</td>
+      <td>{% if c.amount_cents %}${{ "%.2f"|format(c.amount_cents / 100) }}{% else %}Free{% endif %}</td>
+      <td style="text-align:right">{% if c.receipt_url %}<a class="small" href="{{ c.receipt_url }}" target="_blank" rel="noopener">Receipt</a>{% endif %}
+        {% if c.refund_status == 'requested' %}<div class="small muted">Refund requested</div>
+        {% elif c.refund_status == 'declined' and c.id not in refundable %}<div class="small muted">Refund declined</div>{% endif %}</td>
+    </tr>
+    {% if c.id in refundable %}
+    <tr class="refund-row"><td colspan="4">
+      <details class="refund"><summary class="small">Request a refund <span class="muted">· until {{ refundable[c.id]|local('%b %-d') }}</span></summary>
+        <form method="post" action="/account/billing/{{ c.id }}/refund"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <label class="small" for="r{{ c.id }}" style="margin:8px 0 4px">What went wrong? (optional)</label>
+          <textarea id="r{{ c.id }}" name="reason" rows="3" placeholder="Helps us fix it for the next agent."></textarea>
+          <div class="row" style="gap:8px;margin-top:8px"><button class="btn small" type="submit">Request refund</button>
+          <span class="small muted">{% if c.listing_id %}The coordinator pauses this listing if the refund goes through.{% else %}Full refund to your card.{% endif %}</span></div>
+        </form></details>
+    </td></tr>
+    {% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="small muted" style="margin:0">None yet.</p>
+  {% endif %}
 </div>
 
 <div class="card">
@@ -42,10 +75,5 @@
     <div><span class="small muted">Messages sent</span><b>{{ usage.emails + usage.texts }}</b><span class="tiny muted">{{ usage.emails }} emails · {{ usage.texts }} texts</span></div>
     <div><span class="small muted">Vendors booked for you</span><b>{{ usage.auto_booked }}</b><span class="tiny muted">{{ usage.approved }} more you approved</span></div>
   </div>
-</div>
-
-<div class="card">
-  <h2 style="margin-top:0">Invoices</h2>
-  <p class="small muted" style="margin:0">None yet. You're on the free pilot.</p>
 </div>
 {% endblock %}
