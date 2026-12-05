@@ -40,6 +40,7 @@ from listgents.app.web_account import TABS as ACCOUNT_TABS
 from listgents.app.web_account import mount as mount_account
 from listgents.app.web_landing import mount as mount_landing
 from listgents.app.web_admin import mount as mount_admin
+from listgents.app.web_billing import mount as mount_billing
 from listgents.app.web_listings import mount as mount_listings
 from listgents.app.web_mobile import mount as mount_mobile
 from listgents.app.web_onboarding import mount as mount_onboarding
@@ -592,6 +593,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
             return JSONResponse({"ok": False, "detail": exc.detail}, status_code=exc.status_code)
         return render(request, "error.html", {"code": exc.status_code, "detail": exc.detail}, status_code=exc.status_code)
 
+    mount_billing(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg, get_db=get_db)
     mount_listings(app, current=current, render=render, check_csrf=check_csrf, svc=svc, cfg=cfg, database=database)
     mount_onboarding(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg)
     mount_landing(app, render=render, cfg=cfg, database=database, session_cookie=SESSION_COOKIE, svc=svc)

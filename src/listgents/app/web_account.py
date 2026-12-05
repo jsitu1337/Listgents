@@ -21,7 +21,7 @@ from listgents.app.seed import e164
 from listgents.app.senders import Outgoing
 
 TABS = [("profile", "Profile", "/account"), ("notifications", "Notifications", "/account/notifications"),
-        ("connections", "Connections", "/settings"), ("billing", "Plan and billing", "/account/billing"),
+        ("connections", "Connections", "/settings"), ("billing", "Billing", "/account/billing"),
         ("legal", "Legal and your data", "/account/legal")]
 EMAIL_CHANGE_TTL = 24 * 3600
 
@@ -168,11 +168,15 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg, svc, database) -> N
 
     # --- plan and billing -----------------------------------------------------------------
     @app.get("/account/billing", response_class=HTMLResponse)
-    def billing_page(request: Request, ctx=Depends(current)):
+    def billing_page(request: Request, ctx=Depends(current), error: str = ""):
+        from listgents.app import billing as bl
+
         realtor, csrf, db = ctx
+        stripe = app.state.stripe
         return page(request, "account_billing.html", "billing", realtor, csrf,
-                    plan=acct.PLANS.get(realtor.plan or "pilot", acct.PLANS["pilot"]), plans=acct.PLANS.values(),
-                    usage=acct.usage(db, realtor, cfg))
+                    usage=acct.usage(db, realtor, cfg), allow=bl.allowance(db, cfg, stripe, realtor),
+                    price=app.state.listing_price(), on=stripe.enabled, history=bl.history(db, realtor.id),
+                    error=error)
 
     # --- legal and your data ----------------------------------------------------------------
     @app.get("/account/legal", response_class=HTMLResponse)

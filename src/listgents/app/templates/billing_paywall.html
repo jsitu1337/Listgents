@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Add a listing · Listgents{% endblock %}
+{% block style %}
+.pay{max-width:560px;margin:0 auto}
+.pay .price{font:600 40px/1.1 var(--serif);margin:6px 0 2px}
+.pay ul{margin:12px 0 18px;padding-left:20px;line-height:1.7}
+.pay .fine{margin:12px 0 0}
+{% endblock %}
+{% block body %}
+<div class="pay">
+<div class="crumbs"><a href="/listings">Listings</a> / New</div>
+{% if pending %}
+<p class="eyebrow">Almost there</p>
+<h1>Your payment is processing</h1>
+<div class="card"><p style="margin:0">Stripe hasn't confirmed the payment yet. That usually takes a few seconds; some bank payments take longer. We'll email your receipt, and you can add the listing as soon as it clears.</p>
+<p style="margin:12px 0 0"><a class="btn" href="/listings/new">Try again</a></p></div>
+{% else %}
+<p class="eyebrow">New listing</p>
+<h1>Your free listing is used</h1>
+{% if error %}<div class="err">{{ error }}</div>{% endif %}
+{% if canceled %}<div class="notice">Payment canceled. Nothing was charged.</div>{% endif %}
+<div class="card">
+  <p class="muted" style="margin:0">Each listing after your first is a one-time payment. No subscription.</p>
+  {% if price %}<div class="price">{{ price.label }}</div><div class="small muted">per listing, one time</div>
+  {% else %}<p class="err" style="margin:12px 0 0">Pricing isn't available right now. Try again in a minute, or email support@listgents.com.</p>{% endif %}
+  <ul>
+    <li>A full prep plan with your go-live date</li>
+    <li>Quote requests, follow-ups and bookings with your vendors</li>
+    <li>Local vendors found when you need one</li>
+    <li>Seller updates and a cost summary at the end</li>
+  </ul>
+  {% if price %}
+  {% if terms_ok %}
+  <form method="post" action="/billing/checkout"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="btn" type="submit" style="width:100%">Pay {{ price.label }} and add the listing</button></form>
+  {% else %}
+  <a class="btn" style="width:100%;text-align:center" href="/account/legal">Accept the updated terms to continue</a>
+  {% endif %}
+  {% endif %}
+  <p class="small muted fine">You'll pay on Stripe's secure checkout page; Listgents never sees your card. Have a promo code? Enter it there. Your receipt and invoice are emailed to {{ realtor.email }}.</p>
+</div>
+{% endif %}
+</div>
+{% endblock %}

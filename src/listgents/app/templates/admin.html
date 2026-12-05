@@ -59,7 +59,7 @@
         <tr>
           <td><b>{{ a.name }}</b>{% if row.demo %} <span class="small muted">(demo)</span>{% endif %}<br><span class="small muted">{{ a.email }}{% if a.brokerage %} · {{ a.brokerage }}{% endif %}</span></td>
           <td><span class="pill {{ row.status.split()[0] }} {{ 'expired' if 'expired' in row.status }}">{{ row.status }}</span>{% if row.when %}<br><span class="small muted">{{ row.when|fmt('%b %-d') }}</span>{% endif %}</td>
-          <td class="hide-sm">{{ row.listings }}</td>
+          <td class="hide-sm">{{ row.listings }}{% if row.credits %} <span class="small muted">+{{ row.credits }} credit{{ 's' if row.credits != 1 }}</span>{% endif %}</td>
           <td style="text-align:right" class="acct-act">
             {% if a.deactivated_at %}
             <form class="inline" method="post" action="/admin/agents/{{ a.id }}/reactivate"><input type="hidden" name="csrf_token" value="{{ csrf }}">
@@ -68,6 +68,10 @@
             {% if not row.demo %}
             <form class="inline" method="post" action="/admin/agents/{{ a.id }}/invite"><input type="hidden" name="csrf_token" value="{{ csrf }}">
               <button class="btn ghost small" type="submit">{{ 'Send reset link' if a.password_hash else ('Resend invite' if a.invited_at else 'Send invite') }}</button></form>
+            {% endif %}
+            {% if not row.demo and not row.me %}
+            <form class="inline" method="post" action="/admin/agents/{{ a.id }}/comp" title="Give them one listing at no charge"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+              <button class="btn ghost small" type="submit">Comp a listing</button></form>
             {% endif %}
             {% if not row.me %}
             <form class="inline" method="post" action="/admin/agents/{{ a.id }}/deactivate" onsubmit="return confirm('Deactivate {{ a.name|e }}? They are signed out right away and can\'t sign in. Nothing is sent for their listings. Their data stays, and you can reactivate them any time.')"><input type="hidden" name="csrf_token" value="{{ csrf }}">

@@ -17,7 +17,7 @@ from listgents.app.db import (Action, CoordListing, CoordSettings, CoordTask, Me
                                Vendor, log_event, now)
 
 # Bump when the Terms or Privacy Policy change in a way people must agree to again.
-TERMS_VERSION = "2026-12-03"
+TERMS_VERSION = "2026-12-05"
 DELETION_GRACE_DAYS = 30
 
 # The zones a US realtor is likely to pick, first; any valid IANA name is accepted.

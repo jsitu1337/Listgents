@@ -6,6 +6,8 @@
 <p class="eyebrow">New listing</p>
 <h1>What are we getting ready?</h1>
 {% if error %}<div class="err">{{ error }}</div>{% endif %}
+{% if paid %}<div class="notice">Payment received, thank you. Your receipt is on its way to {{ realtor.email }}. Add the listing below.</div>{% endif %}
+{% if allow and not allow.exempt %}<p class="small muted" style="margin:-4px 0 14px">{% if allow.free_left %}This one's free: your first listing is on us.{% else %}This uses {{ "your listing credit" if allow.credits == 1 else "1 of your " ~ allow.credits ~ " listing credits" }}.{% endif %}</p>{% endif %}
 <form method="post" action="/listings/new" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
   <div class="card prop">

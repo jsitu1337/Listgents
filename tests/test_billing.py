@@ -1,0 +1,205 @@
+"""Pay per listing: first listing free, Stripe Checkout for the next ones, webhook, refunds, comps, exemptions."""
+
+import json
+import re
+import sys
+from datetime import timedelta
+from pathlib import Path
+
+import httpx
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+sys.path.insert(0, str(Path(__file__).parent))
+from test_listings import TODAY  # noqa: E402
+
+from listgents.app import account as acct  # noqa: E402
+from listgents.app import billing as bl  # noqa: E402
+from listgents.app import passwords as pw  # noqa: E402
+from listgents.app.config import AppConfig  # noqa: E402
+from listgents.app.db import CoordListing, ListingCredit, Realtor, now  # noqa: E402
+from listgents.app.web import create_app  # noqa: E402
+
+WHSEC = "whsec_test"
+
+
+class FakeStripe:
+    def __init__(self):
+        self.sessions, self.created = {}, []
+        self.http = httpx.Client(transport=httpx.MockTransport(self.handle))
+
+    def paid(self, sid, rid, pi="pi_1", status="paid"):
+        self.sessions[sid] = {"id": sid, "object": "checkout.session", "mode": "payment", "client_reference_id": rid,
+                              "metadata": {"realtor_id": rid}, "payment_status": status, "amount_total": 14900,
+                              "currency": "usd", "customer": "cus_1",
+                              "payment_intent": {"id": pi, "latest_charge": {"receipt_url": "https://pay.stripe.com/r/1"}},
+                              "invoice": {"hosted_invoice_url": "https://invoice.stripe.com/i/1"}}
+        return self.sessions[sid]
+
+    def handle(self, req):
+        assert req.headers["authorization"].startswith("Basic ")
+        path = req.url.path
+        if path == "/v1/prices/price_listing":
+            return httpx.Response(200, json={"id": "price_listing", "type": "one_time", "unit_amount": 14900,
+                                             "currency": "usd"})
+        if path == "/v1/checkout/sessions" and req.method == "POST":
+            form = dict(httpx.QueryParams(req.content.decode()))
+            self.created.append(form)
+            return httpx.Response(200, json={"id": "cs_new", "url": "https://checkout.stripe.com/c/pay/cs_new"})
+        m = re.match(r"/v1/checkout/sessions/(cs_\w+)", path)
+        if m and m.group(1) in self.sessions:
+            return httpx.Response(200, json=self.sessions[m.group(1)])
+        return httpx.Response(404, json={"error": {"message": "No such thing"}})
+
+
+def setup(tmp_path, billing=True):
+    cfg = AppConfig(database_url=f"sqlite:///{tmp_path}/t.db", notify_email="jason@listgents.com",
+                    app_base_url="http://testserver")
+    if billing:
+        cfg.stripe_secret_key, cfg.stripe_webhook_secret, cfg.stripe_price_id = "sk_test_1", WHSEC, "price_listing"
+    cfg.validate()
+    app = create_app(cfg, start_worker=False)
+    fake = FakeStripe()
+    app.state.stripe.http = fake.http
+    with app.state.db.session() as s:
+        dana = Realtor(name="Dana Cole", email="dana@realty.test", onboarded_at=now())
+        s.add(dana)
+        s.flush()
+        acct.accept_terms(s, dana, "test")
+        pw.set_password(s, dana, "agent-password-1")
+        s.commit()
+        rid = dana.id
+    c = TestClient(app)
+    c.post("/login", data={"email": "dana@realty.test", "password": "agent-password-1"})
+    return app, c, fake, rid
+
+
+def tok(c, path):
+    return re.search(r'name="csrf_token" value="([0-9a-f]+)"', c.get(path).text).group(1)
+
+
+def new_listing(c, address):
+    t = tok(c, "/account")
+    return c.post("/listings/new", data={"csrf_token": t, "address": address, "city": "Alameda", "scope": ["paint"],
+                                         "target_live": (TODAY + timedelta(days=30)).isoformat()},
+                  follow_redirects=False)
+
+
+def count(app, rid, model=CoordListing):
+    with app.state.db.session() as s:
+        return len(s.scalars(select(model).where(model.realtor_id == rid)).all())
+
+
+def hook(c, event, secret=WHSEC):
+    body = json.dumps(event).encode()
+    return c.post("/webhooks/stripe", content=body, headers={"stripe-signature": bl.sign_webhook(secret, body),
+                                                              "content-type": "application/json"})
+
+
+def test_billing_off_means_unlimited(tmp_path):
+    app, c, _, rid = setup(tmp_path, billing=False)
+    for a in ("1 A St", "2 B St", "3 C St"):
+        assert "/listings/" in new_listing(c, a).headers["location"]
+    assert count(app, rid) == 3 and "free pilot" in c.get("/account/billing").text
+
+
+def test_first_free_then_pay_then_credit_used(tmp_path):
+    app, c, fake, rid = setup(tmp_path)
+    assert "This one&#39;s free" in c.get("/listings/new").text or "This one's free" in c.get("/listings/new").text
+    assert new_listing(c, "1 First St").headers["location"].startswith("/listings/")
+    # second: paywall, and a direct POST can't get around it
+    r = c.get("/listings/new", follow_redirects=False)
+    assert r.headers["location"] == "/billing/new-listing"
+    page = c.get("/billing/new-listing").text
+    assert "$149" in page and "Pay $149 and add the listing" in page
+    assert new_listing(c, "2 Second St").headers["location"] == "/billing/new-listing" and count(app, rid) == 1
+    # checkout
+    r = c.post("/billing/checkout", data={"csrf_token": tok(c, "/billing/new-listing")}, follow_redirects=False)
+    assert r.headers["location"] == "https://checkout.stripe.com/c/pay/cs_new"
+    sent = fake.created[0]
+    assert sent["client_reference_id"] == rid and sent["line_items[0][price]"] == "price_listing"
+    assert sent["customer_email"] == "dana@realty.test" and sent["mode"] == "payment"
+    assert "{CHECKOUT_SESSION_ID}" in sent["success_url"]
+    # back from Stripe
+    fake.paid("cs_one", rid)
+    r = c.get("/billing/done?session_id=cs_one", follow_redirects=False)
+    assert r.headers["location"] == "/listings/new?paid=1"
+    page = c.get("/listings/new?paid=1").text
+    assert "Payment received" in page and "This uses your listing credit" in page
+    # the webhook for the same payment doesn't add a second credit
+    assert hook(c, {"type": "checkout.session.completed", "data": {"object": fake.sessions["cs_one"]}}).status_code == 200
+    assert count(app, rid, ListingCredit) == 1
+    with app.state.db.session() as s:
+        assert s.get(Realtor, rid).stripe_customer_id == "cus_1"
+    assert new_listing(c, "2 Second St").headers["location"].startswith("/listings/") and count(app, rid) == 2
+    assert c.get("/listings/new", follow_redirects=False).headers["location"] == "/billing/new-listing"
+    billing = c.get("/account/billing").text
+    assert "$149.00" in billing and "used" in billing and "https://invoice.stripe.com/i/1" in billing
+    # next checkout reuses the Stripe customer
+    c.post("/billing/checkout", data={"csrf_token": tok(c, "/account")}, follow_redirects=False)
+    assert fake.created[-1]["customer"] == "cus_1" and "customer_email" not in fake.created[-1]
+
+
+def test_webhook_signature_refund_and_pending(tmp_path):
+    app, c, fake, rid = setup(tmp_path)
+    new_listing(c, "1 First St")
+    ev = {"type": "checkout.session.completed", "data": {"object": fake.paid("cs_two", rid, pi="pi_2")}}
+    assert hook(c, ev, secret="whsec_wrong").status_code == 400
+    assert hook(c, ev).status_code == 200
+    assert c.get("/listings/new", follow_redirects=False).status_code == 200  # credit from the webhook alone
+    hook(c, {"type": "charge.refunded", "data": {"object": {"payment_intent": "pi_2", "refunded": True}}})
+    assert c.get("/listings/new", follow_redirects=False).headers["location"] == "/billing/new-listing"
+    assert "refunded" in c.get("/account/billing").text
+    # a bank payment still processing
+    fake.paid("cs_slow", rid, pi="pi_3", status="unpaid")
+    r = c.get("/billing/done?session_id=cs_slow")
+    assert "processing" in r.text and c.get("/listings/new", follow_redirects=False).status_code == 303
+    hook(c, {"type": "checkout.session.async_payment_succeeded",
+             "data": {"object": fake.paid("cs_slow", rid, pi="pi_3")}})
+    assert c.get("/listings/new", follow_redirects=False).status_code == 200
+
+
+def test_someone_elses_session_and_terms_gate(tmp_path):
+    app, c, fake, rid = setup(tmp_path)
+    new_listing(c, "1 First St")
+    fake.paid("cs_other", "someone-else")
+    assert c.get("/billing/done?session_id=cs_other", follow_redirects=False).status_code == 404
+    with app.state.db.session() as s:
+        s.get(Realtor, rid).terms_version = "2026-12-03"
+        s.commit()
+    assert "Accept the updated terms" in c.get("/billing/new-listing").text
+    r = c.post("/billing/checkout", data={"csrf_token": tok(c, "/account")}, follow_redirects=False)
+    assert r.headers["location"].startswith("/account/legal")
+
+
+def test_comp_and_exemptions(tmp_path):
+    app, c, fake, rid = setup(tmp_path)
+    new_listing(c, "1 First St")
+    with app.state.db.session() as s:
+        boss = Realtor(name="Jason Situ", email="jason@listgents.com", onboarded_at=now())
+        s.add(boss)
+        s.flush()
+        acct.accept_terms(s, boss, "test")
+        pw.set_password(s, boss, "boss-password-1")
+        s.commit()
+    b = TestClient(app)
+    b.post("/login", data={"email": "jason@listgents.com", "password": "boss-password-1"})
+    r = b.post(f"/admin/agents/{rid}/comp", data={"csrf_token": tok(b, "/admin")})
+    assert "Gave Dana Cole a free listing" in r.text and "+1 credit" in r.text
+    assert new_listing(c, "2 Comp St").headers["location"].startswith("/listings/")
+    assert "complimentary" in c.get("/account/billing").text
+    # admins and demo accounts never hit the paywall
+    for addr in ("A1 St", "A2 St"):
+        assert new_listing(b, addr).headers["location"].startswith("/listings/")
+    with app.state.db.session() as s:
+        alex = s.scalar(select(Realtor).where(Realtor.email == "alex@example.com"))
+        assert bl.allowance(s, app.state.cfg, app.state.stripe, alex).can_create
+
+
+def test_signature_helper():
+    body = b'{"a":1}'
+    h = bl.sign_webhook("s", body, at=1000)
+    assert bl.verify_webhook("s", h, body, at=1100)
+    assert not bl.verify_webhook("s", h, body, at=2000)  # too old
+    assert not bl.verify_webhook("s", h, b'{"a":2}', at=1100)
+    assert bl.Price(14900, "usd").label == "$149" and bl.Price(9950, "usd").label == "$99.50"
