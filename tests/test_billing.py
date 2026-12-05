@@ -78,16 +78,26 @@ def tok(c, path):
     return re.search(r'name="csrf_token" value="([0-9a-f]+)"', c.get(path).text).group(1)
 
 
-def new_listing(c, address):
+def new_listing(c, address, save="build_ok"):
+    """Build a listing's plan. build_ok = the agent confirmed the charge in the dialog."""
     t = tok(c, "/account")
     return c.post("/listings/new", data={"csrf_token": t, "address": address, "city": "Alameda", "scope": ["paint"],
-                                         "target_live": (TODAY + timedelta(days=30)).isoformat()},
+                                         "target_live": (TODAY + timedelta(days=30)).isoformat(), "save": save},
                   follow_redirects=False)
 
 
 def count(app, rid, model=CoordListing):
+    """Listings with a plan (drafts don't count), or rows of another model."""
     with app.state.db.session() as s:
-        return len(s.scalars(select(model).where(model.realtor_id == rid)).all())
+        q = select(model).where(model.realtor_id == rid)
+        if model is CoordListing:
+            q = q.where(CoordListing.stage != "draft")
+        return len(s.scalars(q).all())
+
+
+def blocked(c) -> bool:
+    """Building another plan needs a payment (the form still opens, for drafts)."""
+    return "charged at checkout" in c.get("/listings/new").text
 
 
 def hook(c, event, secret=WHSEC):
@@ -105,34 +115,42 @@ def test_billing_off_means_unlimited(tmp_path):
 
 def test_first_free_then_pay_then_credit_used(tmp_path):
     app, c, fake, rid = setup(tmp_path)
-    assert "This one&#39;s free" in c.get("/listings/new").text or "This one's free" in c.get("/listings/new").text
+    page = c.get("/listings/new").text
+    assert "Building the plan for this one is free" in page and not blocked(c)
     assert new_listing(c, "1 First St").headers["location"].startswith("/listings/")
-    # second: paywall, and a direct POST can't get around it
-    r = c.get("/listings/new", follow_redirects=False)
-    assert r.headers["location"] == "/billing/new-listing"
+    # second: paywall, and a direct POST can't get around it: what they typed is kept as a draft
+    assert blocked(c)
     page = c.get("/billing/new-listing").text
     assert "$149" in page and "Pay $149 and add the listing" in page
-    assert new_listing(c, "2 Second St").headers["location"] == "/billing/new-listing" and count(app, rid) == 1
-    # checkout
-    r = c.post("/billing/checkout", data={"csrf_token": tok(c, "/billing/new-listing")}, follow_redirects=False)
+    r = new_listing(c, "2 Second St")
+    draft = r.headers["location"].split("draft=")[1]
+    assert r.headers["location"] == f"/billing/new-listing?draft={draft}" and count(app, rid) == 1
+    assert "Build the plan for 2 Second St" in c.get(r.headers["location"]).text
+    # checkout, carrying the draft through Stripe
+    r = c.post("/billing/checkout", data={"csrf_token": tok(c, "/billing/new-listing"), "draft": draft},
+               follow_redirects=False)
     assert r.headers["location"] == "https://checkout.stripe.com/c/pay/cs_new"
     sent = fake.created[0]
     assert sent["client_reference_id"] == rid and sent["line_items[0][price]"] == "price_listing"
     assert sent["customer_email"] == "dana@realty.test" and sent["mode"] == "payment"
-    assert "{CHECKOUT_SESSION_ID}" in sent["success_url"]
-    # back from Stripe
+    assert "{CHECKOUT_SESSION_ID}" in sent["success_url"] and f"draft={draft}" in sent["success_url"]
+    # back from Stripe, to the draft
     fake.paid("cs_one", rid)
-    r = c.get("/billing/done?session_id=cs_one", follow_redirects=False)
-    assert r.headers["location"] == "/listings/new?paid=1"
-    page = c.get("/listings/new?paid=1").text
-    assert "Payment received" in page and "This uses your listing credit" in page
+    r = c.get(f"/billing/done?session_id=cs_one&draft={draft}", follow_redirects=False)
+    assert r.headers["location"] == f"/listings/new?draft={draft}&paid=1"
+    page = c.get(r.headers["location"]).text
+    assert "Payment received" in page and "Building the plan uses your paid listing credit ($149)" in page
+    assert "Build the plan below" in page and '"address": "2 Second St"' in page
+    assert 'value="build_ok" id="build-btn"' in page and "id=\"charge-dlg\"" not in page  # just paid: no second prompt
     # the webhook for the same payment doesn't add a second credit
     assert hook(c, {"type": "checkout.session.completed", "data": {"object": fake.sessions["cs_one"]}}).status_code == 200
     assert count(app, rid, ListingCredit) == 1
     with app.state.db.session() as s:
         assert s.get(Realtor, rid).stripe_customer_id == "cus_1"
-    assert new_listing(c, "2 Second St").headers["location"].startswith("/listings/") and count(app, rid) == 2
-    assert c.get("/listings/new", follow_redirects=False).headers["location"] == "/billing/new-listing"
+    r = c.post("/listings/new", data={"csrf_token": tok(c, "/account"), "draft_id": draft, "address": "2 Second St",
+                                      "city": "Alameda", "scope": ["paint"], "save": "build_ok"}, follow_redirects=False)
+    assert r.headers["location"] == f"/listings/{draft}?created=1" and count(app, rid) == 2
+    assert blocked(c)
     billing = c.get("/account/billing").text
     assert "$149.00" in billing and "used" in billing and "https://invoice.stripe.com/i/1" in billing
     # next checkout reuses the Stripe customer
@@ -146,17 +164,17 @@ def test_webhook_signature_refund_and_pending(tmp_path):
     ev = {"type": "checkout.session.completed", "data": {"object": fake.paid("cs_two", rid, pi="pi_2")}}
     assert hook(c, ev, secret="whsec_wrong").status_code == 400
     assert hook(c, ev).status_code == 200
-    assert c.get("/listings/new", follow_redirects=False).status_code == 200  # credit from the webhook alone
+    assert not blocked(c)  # credit from the webhook alone
     hook(c, {"type": "charge.refunded", "data": {"object": {"payment_intent": "pi_2", "refunded": True}}})
-    assert c.get("/listings/new", follow_redirects=False).headers["location"] == "/billing/new-listing"
+    assert blocked(c)
     assert "refunded" in c.get("/account/billing").text
     # a bank payment still processing
     fake.paid("cs_slow", rid, pi="pi_3", status="unpaid")
     r = c.get("/billing/done?session_id=cs_slow")
-    assert "processing" in r.text and c.get("/listings/new", follow_redirects=False).status_code == 303
+    assert "processing" in r.text and blocked(c)
     hook(c, {"type": "checkout.session.async_payment_succeeded",
              "data": {"object": fake.paid("cs_slow", rid, pi="pi_3")}})
-    assert c.get("/listings/new", follow_redirects=False).status_code == 200
+    assert not blocked(c)
 
 
 def test_someone_elses_session_and_terms_gate(tmp_path):
@@ -283,3 +301,35 @@ def test_refund_window_and_decline(tmp_path):
     assert "Declined" in r.text
     with app.state.db.session() as s:
         assert s.get(ListingCredit, cid).status == "paid"
+
+
+def test_a_paid_listing_asks_before_building(tmp_path):
+    app, c, fake, rid = setup(tmp_path)
+    page = c.get("/listings/new").text
+    assert "id=\"charge-dlg\"" not in page and "This is a paid listing" not in page  # the free one: no prompt
+    new_listing(c, "1 First St", save="build")
+    page = c.get("/listings/new").text
+    assert "This is a paid listing" in page and "one-time $149 payment, charged at checkout" in page
+    assert "Build the plan · $149" in page and "This listing is $149" in page and "Continue to payment" in page
+    assert "Request a refund from Plan and billing within 7 days" in page
+    # clicking Build without confirming (no JS, or a direct POST): kept as a draft, asked to confirm
+    r = new_listing(c, "2 Ask St", save="build")
+    did = r.headers["location"].split("draft=")[1].split("&")[0]
+    assert r.headers["location"] == f"/listings/new?draft={did}&confirm=1" and count(app, rid) == 1
+    page = c.get(r.headers["location"]).text
+    assert '<dialog id="charge-dlg" class="charge-dlg" aria-labelledby="charge-title" open>' in page
+    # confirmed: on to payment, nothing built yet
+    r = c.post("/listings/new", data={"csrf_token": tok(c, "/account"), "draft_id": did, "address": "2 Ask St",
+                                      "scope": ["paint"], "save": "build_ok"}, follow_redirects=False)
+    assert r.headers["location"] == f"/billing/new-listing?draft={did}" and count(app, rid) == 1
+    # with a paid credit on hand the prompt says it uses the credit
+    fake.paid("cs_c", rid)
+    c.get("/billing/done?session_id=cs_c")
+    page = c.get(f"/listings/new?draft={did}").text
+    assert "Use a paid listing credit?" in page and "Use a credit and build the plan" in page
+    r = c.post("/listings/new", data={"csrf_token": tok(c, "/account"), "draft_id": did, "address": "2 Ask St",
+                                      "scope": ["paint"], "save": "build"}, follow_redirects=False)
+    assert "confirm=1" in r.headers["location"] and count(app, rid) == 1
+    r = c.post("/listings/new", data={"csrf_token": tok(c, "/account"), "draft_id": did, "address": "2 Ask St",
+                                      "scope": ["paint"], "save": "build_ok"}, follow_redirects=False)
+    assert r.headers["location"].startswith(f"/listings/{did}?created=1") and count(app, rid) == 2

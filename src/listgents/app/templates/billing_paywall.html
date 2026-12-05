@@ -17,7 +17,8 @@
 <p style="margin:12px 0 0"><a class="btn" href="/listings/new">Try again</a></p></div>
 {% else %}
 <p class="eyebrow">New listing</p>
-<h1>Your free listing is used</h1>
+<h1>{% if draft %}Build the plan for {{ draft.address }}{% else %}Your free listing is used{% endif %}</h1>
+{% if draft %}<div class="notice">Saved as a draft, so nothing you typed is lost. Pay to build its plan, or <a href="/listings">come back to it later</a> from the Draft column.</div>{% endif %}
 {% if error %}<div class="err">{{ error }}</div>{% endif %}
 {% if canceled %}<div class="notice">Payment canceled. Nothing was charged.</div>{% endif %}
 <div class="card">
@@ -32,7 +33,7 @@
   </ul>
   {% if price %}
   {% if terms_ok %}
-  <form method="post" action="/billing/checkout"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <form method="post" action="/billing/checkout"><input type="hidden" name="csrf_token" value="{{ csrf }}">{% if draft %}<input type="hidden" name="draft" value="{{ draft.id }}">{% endif %}
     <button class="btn" type="submit" style="width:100%">Pay {{ price.label }} and add the listing</button></form>
   {% else %}
   <a class="btn" style="width:100%;text-align:center" href="/account/legal">Accept the updated terms to continue</a>

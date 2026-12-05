@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 sys.path.insert(0, str(Path(__file__).parent))
-from test_billing import FakeStripe, new_listing, setup as billing_setup, tok  # noqa: E402
+from test_billing import FakeStripe, blocked, new_listing, setup as billing_setup, tok  # noqa: E402
 from test_listings import TODAY, db_with_demo, make_client, task  # noqa: E402
 
 from listgents.app import billing as bl  # noqa: E402
@@ -66,14 +66,14 @@ def test_deleting_an_unused_listing_gives_it_back_but_a_used_one_counts(tmp_path
     app, c, fake, rid = billing_setup(tmp_path)
     lid = lid_of(new_listing(c, "1 Typo St"))  # the free one
     c.post(f"/listings/{lid}/delete", data={"csrf_token": tok(c, "/account")})
-    assert c.get("/listings/new", follow_redirects=False).status_code == 200  # free listing is back
+    assert not blocked(c)  # free listing is back
     lid = lid_of(new_listing(c, "1 Real St"))
     with app.state.db.session() as s:  # something went out for it
         s.add(Action(realtor_id=rid, listing_id=lid, kind="quote_request", body="Hi", status="sent"))
         s.commit()
     r = c.post(f"/listings/{lid}/delete", data={"csrf_token": tok(c, "/account")})
     assert "doesn" not in r.text
-    assert c.get("/listings/new", follow_redirects=False).headers["location"] == "/billing/new-listing"
+    assert blocked(c)
     # a paid credit used on a listing that's deleted before anything went out comes back
     fake.paid("cs_x", rid, pi="pi_x")
     c.get("/billing/done?session_id=cs_x")
