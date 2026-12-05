@@ -296,6 +296,29 @@ class Vendor(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
+class VendorSuggestion(Base):
+    """A local business the coordinator found for a trade the agent has no vendor for. Nothing is sent to it
+    until the agent keeps it, which adds it to their vendor list."""
+
+    __tablename__ = "vendor_suggestions"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    listing_id: Mapped[str] = mapped_column(ForeignKey("coord_listings.id"), index=True)
+    trade: Mapped[str] = mapped_column(String(32))
+    place_id: Mapped[str] = mapped_column(String(128))  # Google place id
+    name: Mapped[str] = mapped_column(String(200))
+    address: Mapped[str | None] = mapped_column(String(300))
+    phone: Mapped[str | None] = mapped_column(String(32))  # E.164
+    email: Mapped[str | None] = mapped_column(String(320))  # from the business's own website, when it lists one
+    website: Mapped[str | None] = mapped_column(String(500))
+    rating: Mapped[float | None] = mapped_column(Float)
+    reviews: Mapped[int | None] = mapped_column(Integer)
+    miles: Mapped[float | None] = mapped_column(Float)  # from the listing
+    status: Mapped[str] = mapped_column(String(8), default="new")  # new | kept | skipped
+    vendor_id: Mapped[str | None] = mapped_column(ForeignKey("vendors.id"))  # set when kept
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
 class CoordTask(Base):
     __tablename__ = "coord_tasks"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
@@ -446,6 +469,7 @@ class CoordSettings(Base):
     quiet_start: Mapped[int | None] = mapped_column(Integer)  # no vendor messages from this local hour...
     quiet_end: Mapped[int | None] = mapped_column(Integer)  # ...until this one
     urgent_alerts: Mapped[bool | None] = mapped_column(Boolean)  # text the agent at once for urgent problems (None = on)
+    find_vendors: Mapped[bool | None] = mapped_column(Boolean)  # suggest nearby vendors for trades with none on file
 
 
 def engine_options(url: str) -> dict:

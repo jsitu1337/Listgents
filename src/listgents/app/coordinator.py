@@ -23,7 +23,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from listgents.app.db import (
-    Action, CoordListing, CoordSettings, CoordTask, Quote, Realtor, Vendor, log_event, now,
+    Action, CoordListing, CoordSettings, CoordTask, Quote, Realtor, Vendor, VendorSuggestion, log_event, now,
 )
 from listgents.app.senders import Outgoing
 from listgents.dates import fmt
@@ -304,6 +304,13 @@ def _first(name: str | None) -> str:
     return (name or "there").split()[0]
 
 
+def hi(v: Vendor) -> str:
+    """How to greet a vendor: their first name, or "there" when all we have is a business name."""
+    if v.company and v.name.strip().lower() == v.company.strip().lower():
+        return "there"
+    return _first(v.name)
+
+
 def _vendor_route(v: Vendor) -> tuple[str, str | None]:
     if v.prefers == "sms" and v.phone:
         return "sms", v.phone
@@ -369,10 +376,13 @@ def draft_quote_requests(db: Session, realtor: Realtor, task: CoordTask, today: 
         db.flush()
         details = f"Details: {task.notes.strip()}\n\n" if task.notes and task.notes.strip() else ""
         access = f"Access: {listing.access_notes}\n\n" if listing.access_notes else ""
-        body = (f"Hi {_first(v.name)},\n\nI'm getting {listing.address} ready to list and would love a quote "
+        body = (f"Hi {hi(v)},\n\nI'm getting {listing.address} ready to list and would love a quote "
                 f"for {scope_text(task)}. We're hoping to have it done {_window(s, task)}.\n\n{home}{details}"
                 f"Could you send a price and your earliest available date? {access}"
                 f"Thanks!\n\n{_sign(realtor)}")
+        if _vendor_route(v)[0] == "sms" and db.scalar(select(func.count()).select_from(VendorSuggestion).where(
+                VendorSuggestion.vendor_id == v.id)):
+            body += "\n\nReply STOP to opt out."  # a business we found, texted for the first time
         actions.append(_add_action(
             db, realtor, listing, "quote_request", body, task=task, vendor=v, quote=q,
             subject=f"Quote request: {task.title} at {listing.address}",
@@ -420,7 +430,7 @@ def _cascade(db: Session, realtor: Realtor, listing: CoordListing, before: dict[
                 moved = True
                 vendor = db.get(Vendor, t.vendor_id) if t.vendor_id else None
                 if vendor:
-                    body = (f"Hi {_first(vendor.name)},\n\nThe work before yours at {listing.address} moved, so we "
+                    body = (f"Hi {hi(vendor)},\n\nThe work before yours at {listing.address} moved, so we "
                             f"need to shift {t.title.lower()} from {fmt(old, '%a %b %-d')} to {fmt(ready, '%a %b %-d')}. "
                             f"Does that still work for you?\n\n{_sign(realtor)}")
                     actions.append(_add_action(
@@ -456,7 +466,7 @@ def accept_quote(db: Session, realtor: Realtor, quote: Quote, today: date | None
     access = f"Access: {listing.access_notes}\n\n" if listing.access_notes else ""
     actions = [_add_action(
         db, realtor, listing, "booking",
-        f"Hi {_first(vendor.name)},\n\nThanks for the quote. Let's book it: {task.title.lower()} at "
+        f"Hi {hi(vendor)},\n\nThanks for the quote. Let's book it: {task.title.lower()} at "
         f"{listing.address} starting {fmt(task.start, '%A, %B %-d')}"
         f"{', for $' + format(quote.amount, ',') if quote.amount else ''}.\n\n{access}"
         f"I'll check in the day before.\n\n{_sign(realtor)}",
@@ -468,7 +478,7 @@ def accept_quote(db: Session, realtor: Realtor, quote: Quote, today: date | None
             ov = db.get(Vendor, other.vendor_id)
             actions.append(_add_action(
                 db, realtor, listing, "decline",
-                f"Hi {_first(ov.name)},\n\nThank you for getting back to me on {listing.address}. We've gone "
+                f"Hi {hi(ov)},\n\nThank you for getting back to me on {listing.address}. We've gone "
                 f"another way on this one, but I'll keep you in mind for the next listing.\n\n{_sign(realtor)}",
                 task=task, vendor=ov, quote=other, subject=f"Re: {task.title} at {listing.address}",
                 why=f"Close the loop with {ov.company or ov.name}."))
@@ -500,7 +510,7 @@ def move_task(db: Session, realtor: Realtor, task: CoordTask, new_start: date,
     if vendor and task.status == "booked" and old != new_start:
         actions.append(_add_action(
             db, realtor, listing, "reschedule",
-            f"Hi {_first(vendor.name)},\n\nCould we move {task.title.lower()} at {listing.address} "
+            f"Hi {hi(vendor)},\n\nCould we move {task.title.lower()} at {listing.address} "
             f"from {fmt(old, '%a %b %-d')} to {fmt(new_start, '%a %b %-d')}? Let me know if that works.\n\n{_sign(realtor)}",
             task=task, vendor=vendor, subject=f"New date for {listing.address}: {fmt(new_start, '%b %-d')}?",
             why=f"You moved {task.title.lower()} to {fmt(new_start, '%b %-d')}."))
@@ -768,7 +778,7 @@ def _withdraw(db: Session, realtor: Realtor, listing: CoordListing, t: CoordTask
             q.status = "withdrawn"
             v = db.get(Vendor, q.vendor_id)
             _add_action(db, realtor, listing, "decline",
-                        f"Hi {_first(v.name)},\n\nThanks for your help on {listing.address}. The sellers have decided "
+                        f"Hi {hi(v)},\n\nThanks for your help on {listing.address}. The sellers have decided "
                         f"to skip {t.title.lower()}, so we won't need it this time. I'll be in touch on the next "
                         f"one.\n\n{_sign(realtor)}",
                         task=t, vendor=v, quote=q, subject=f"Re: {t.title} at {listing.address}",
@@ -962,13 +972,13 @@ def cancel_booking(db: Session, realtor: Realtor, task: CoordTask, reason: str =
     if told:
         day = fmt(when, "%a %b %-d") if when else "the planned date"
         body = {
-            "vendor_cant": f"Hi {_first(vendor.name)},\n\nThanks for letting me know, no problem at all. I'll line up "
+            "vendor_cant": f"Hi {hi(vendor)},\n\nThanks for letting me know, no problem at all. I'll line up "
                            f"someone else for {task.title.lower()} at {listing.address}. Hope to work together on the "
                            f"next one.",
-            "not_needed": f"Hi {_first(vendor.name)},\n\nChange of plans at {listing.address}: the sellers have decided "
+            "not_needed": f"Hi {hi(vendor)},\n\nChange of plans at {listing.address}: the sellers have decided "
                           f"to skip {task.title.lower()}, so we need to cancel {day}. Sorry for the shuffle, and "
                           f"thank you for making room for us.",
-        }.get(reason, f"Hi {_first(vendor.name)},\n\nChange of plans at {listing.address}: we need to cancel "
+        }.get(reason, f"Hi {hi(vendor)},\n\nChange of plans at {listing.address}: we need to cancel "
                       f"{task.title.lower()} on {day}. Sorry for the shuffle, and thank you for making room for us. "
                       f"I'll keep you in mind for the next one.")
         actions.append(_add_action(db, realtor, listing, "cancel", f"{body}\n\n{_sign(realtor)}", task=task,
@@ -1051,5 +1061,12 @@ def setup_gaps(db: Session, realtor: Realtor, listing: CoordListing) -> dict:
             ready.append(t)
     drafts = db.scalar(select(func.count()).select_from(Action).where(
         Action.listing_id == listing.id, Action.kind == "quote_request", Action.status == "pending")) or 0
-    return {"missing": [{"trade": k, "label": TRADES.get(k, k), "tasks": v} for k, v in missing.items()],
+    found = {}
+    if missing:
+        for sug in db.scalars(select(VendorSuggestion).where(VendorSuggestion.listing_id == listing.id,
+                                                             VendorSuggestion.status == "new")
+                              .order_by(VendorSuggestion.miles.is_(None), VendorSuggestion.miles)):
+            found.setdefault(sug.trade, []).append(sug)
+    return {"missing": [{"trade": k, "label": TRADES.get(k, k), "tasks": v, "found": found.get(k, [])}
+                        for k, v in missing.items()],
             "ready": ready, "drafts": drafts}

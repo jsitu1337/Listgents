@@ -306,7 +306,7 @@ def apply_reading(db: Session, svc, realtor: Realtor, vm: VendorMessage, c: Cand
     if intent == "question":
         q = reading.get("question") or reading.get("summary") or "a question"
         co._add_action(db, realtor, c.listing, "vendor_reply",
-                       f"Hi {co._first(vendor.name)},\n\n\n\n{co._sign(realtor)}",
+                       f"Hi {co.hi(vendor)},\n\n\n\n{co._sign(realtor)}",
                        why=f"Answer {vname}: {q}", task=c.task, vendor=vendor, quote=c.quote,
                        subject=f"Re: {c.task.title} at {c.listing.address}")
         return _done(vm, "applied", f"{vname} asked: {q} A reply is waiting for you to fill in.")

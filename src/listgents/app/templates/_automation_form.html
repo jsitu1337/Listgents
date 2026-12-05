@@ -30,6 +30,10 @@
     <span><b>Send quote requests right away</b><span class="small muted">When an item goes on a listing's checklist, the agent emails or texts your vendors without waiting for you to review each request.</span></span></label>
 </div>
 <div class="card rule">
+  <label class="switch"><input type="checkbox" name="find_vendors" value="1" {{ 'checked' if st.find_vendors }}><span class="knob"></span>
+    <span><b>Find local vendors when I don't have one</b><span class="small muted">When a listing needs a trade you have no vendor for, the agent looks up 3 well-reviewed businesses near the home. Nothing goes to them until you keep them.</span></span></label>
+</div>
+<div class="card rule">
   <h3 style="margin:0 0 4px">Keeping things moving</h3>
   <p class="small muted" style="margin:0 0 6px">The agent checks your listings every 15 minutes and nudges vendors and you when something stalls.</p>
   <label class="switch" style="margin-top:10px"><input type="checkbox" name="auto_followups" value="1" {{ 'checked' if prefs.auto_followups }}><span class="knob"></span>

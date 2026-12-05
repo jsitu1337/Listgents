@@ -58,8 +58,31 @@
   <h3>Get quotes moving</h3>
   {% if gaps.missing %}
   <p class="small" style="margin:4px 0 8px">No vendor on file yet for:</p>
+  {% if finder_on %}
+  {% for m in gaps.missing %}
+  <div class="found">
+    <div class="spread found-head"><span class="pill" title="{{ m.tasks|join(', ') }}">{{ m.label }}</span>
+      {% if not m.found %}<form method="post" action="/listings/{{ l.id }}/find-vendors"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="trade" value="{{ m.trade }}"><button class="btn ghost small" type="submit">Find 3 nearby</button></form>{% endif %}</div>
+    {% for f in m.found %}
+    <div class="found-row">
+      <div class="found-info">
+        <b>{{ f.name }}</b>
+        <div class="small muted">{% if f.miles is not none %}{{ f.miles }} mi{% endif %}{% if f.rating %} · {{ "%.1f"|format(f.rating) }}★ ({{ f.reviews }}){% endif %}{% if f.website %} · <a href="{{ f.website }}" target="_blank" rel="noopener">Website</a>{% endif %}</div>
+        <div class="small">{% if f.phone %}{{ f.phone|phone }}{% endif %}{% if f.phone and f.email %} · {% endif %}{% if f.email %}{{ f.email }}{% elif f.phone %} <span class="muted">· no email listed, will text</span>{% endif %}</div>
+      </div>
+      <div class="row found-act">
+        <form method="post" action="/suggestions/{{ f.id }}/keep"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn small" type="submit">Keep &amp; ask for a quote</button></form>
+        <form method="post" action="/suggestions/{{ f.id }}/skip"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost small" type="submit">Skip</button></form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <p class="small muted" style="margin:8px 0 10px">Found from Google Maps: open businesses with strong reviews, closest to the home first. Nothing goes to them until you keep them. Or add your own vendors.</p>
+  {% else %}
   <div class="gap-list">{% for m in gaps.missing %}<span class="pill" title="{{ m.tasks|join(', ') }}">{{ m.label }}</span>{% endfor %}</div>
   <p class="small muted" style="margin:8px 0 10px">Add them and the coordinator can ask for prices and dates. You can also paste a list or upload a spreadsheet.</p>
+  {% endif %}
   {% endif %}
   <div class="row">
     {% if gaps.missing %}<a class="btn small {{ 'ghost' if gaps.ready }}" href="/vendors">Add vendors</a>{% endif %}
