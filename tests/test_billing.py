@@ -378,6 +378,7 @@ def test_cards_on_file_and_invoices(tmp_path):
     sent = fake.created[-1]
     assert sent["mode"] == "setup" and sent["customer"] == "cus_new" and "cards/done" in sent["success_url"]
     assert sent["allowed_payment_method_types[0]"] == "card" and "payment_method_types[0]" not in sent
+    assert sent["managed_payments[enabled]"] == "false"
     with app.state.db.session() as s:
         assert s.get(Realtor, rid).stripe_customer_id == "cus_new"
     # back from Stripe: the card becomes the default
@@ -443,6 +444,7 @@ def test_add_card_in_a_popup(tmp_path):
     assert r == {"ok": True, "session_id": "cs_pop", "client_secret": "cs_pop_secret_x"}
     sent = fake.created[-1]
     assert sent["ui_mode"] == "embedded_page" and sent["redirect_on_completion"] == "never"
+    assert sent["managed_payments[enabled]"] == "false"
     assert sent["mode"] == "setup" and sent["customer"] == "cus_new" and "success_url" not in sent
     fake.card("pm_p", "cus_new", "0611")
     fake.sessions["cs_pop"] = {"id": "cs_pop", "mode": "setup", "customer": "cus_new",

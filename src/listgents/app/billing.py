@@ -168,6 +168,7 @@ class Stripe:
         """Stripe's card form for a pop-up on the Billing tab (no charge). Returns the session id and client secret."""
         s = self._call("POST", "/checkout/sessions", data={
             "mode": "setup", "ui_mode": "embedded_page", "redirect_on_completion": "never",
+            "managed_payments[enabled]": "false",  # Managed Payments (on by default) refuses setup mode
             "customer": self.ensure_customer(realtor), "currency": "usd",
             "allowed_payment_method_types[0]": "card", "client_reference_id": realtor.id,
             "metadata[realtor_id]": realtor.id, "metadata[purpose]": "add_card"})
@@ -178,6 +179,7 @@ class Stripe:
         return self._call("POST", "/checkout/sessions", data={
             # payment_method_types was removed for Checkout in API 2026-09-30.endive; allowed_* replaces it
             "mode": "setup", "customer": self.ensure_customer(realtor), "currency": "usd",
+            "managed_payments[enabled]": "false",  # Managed Payments (on by default) refuses setup mode
             "allowed_payment_method_types[0]": "card", "client_reference_id": realtor.id,
             "metadata[realtor_id]": realtor.id, "metadata[purpose]": "add_card",
             "success_url": success_url, "cancel_url": cancel_url})["url"]
