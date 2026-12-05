@@ -158,7 +158,7 @@ details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{
       el = elements.create('payment', {
         layout: {type: 'tabs', defaultCollapsed: false},
         fields: {billingDetails: {address: 'if_required'}},  // ZIP only when the card needs it
-        wallets: {link: 'never', applePay: 'auto', googlePay: 'auto'},  // card, Apple Pay, Google Pay only
+        wallets: {link: 'never', applePay: 'never', googlePay: 'never'},  // card details only
         terms: {card: 'never'},
       });
       el.on('change', ev => { complete = ev.complete; if (!busy) add.disabled = !complete; });

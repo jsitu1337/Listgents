@@ -449,7 +449,7 @@ def test_add_card_in_our_own_form(tmp_path):
     page = c.get("/account/billing").text
     assert 'id="card-dlg"' in page and '"pk_test_123"' in page and "js.stripe.com/v3" in page
     assert "Add payment method" in page and "Set as default payment method" in page
-    assert "wallets: {link: 'never', applePay: 'auto', googlePay: 'auto'}" in page
+    assert "wallets: {link: 'never', applePay: 'never', googlePay: 'never'}" in page
     assert 'id="card-default" checked' in page  # no cards yet: the first one is the default
     t = tok(c, "/account/billing")
     r = c.post("/account/billing/cards/setup", data={"csrf_token": t}).json()
