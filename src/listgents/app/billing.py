@@ -166,10 +166,11 @@ class Stripe:
 
     def card_setup(self, realtor: Realtor) -> dict:
         """Start saving a card from our own form (Stripe's card fields). Returns the SetupIntent's client secret.
-        Payment methods follow the Dashboard settings (payment_method_types is gone in 2026-09-30.endive)."""
+        Cards only: the form shows just the card fields
+        (allowed_payment_method_types replaces payment_method_types in 2026-09-30.endive)."""
         si = self._call("POST", "/setup_intents", data={
             "customer": self.ensure_customer(realtor), "usage": "on_session",
-            "automatic_payment_methods[enabled]": "true",
+            "allowed_payment_method_types[0]": "card",  # cards only; the form also hides Apple/Google Pay and Link
             "metadata[realtor_id]": realtor.id, "metadata[purpose]": "add_card"})
         return {"id": si["id"], "client_secret": si["client_secret"]}
 
