@@ -4,6 +4,7 @@ task + quotes, the "Needs you" approval queue, approval rules, and vendors."""
 from __future__ import annotations
 
 import csv
+import json
 import io
 from datetime import date, timedelta
 from urllib.parse import quote as urlquote
@@ -30,13 +31,13 @@ from listgents.app import billing as bl
 from listgents.app.address_search import AddressSearch, AddressSearchUnavailable
 from listgents.dates import fmt
 
-STAGE_LABELS = {"pitch": "Pitch", "signed": "Signed", "prep": "In prep", "live": "Live",
+STAGE_LABELS = {"draft": "Draft", "pitch": "Pitch", "signed": "Signed", "prep": "In prep", "live": "Live",
                 "in_escrow": "In escrow", "closed": "Closed"}
 # The Listings board: three columns, each holding one or more stages.
-COLUMNS = {"draft": ("Draft", "Signed and in prep"), "live": ("Live", "On the market or in escrow"),
-           "closed": ("Closed", "Sold or finished")}
-COLUMN_OF = {"pitch": "draft", "signed": "draft", "prep": "draft", "live": "live", "in_escrow": "live",
-             "closed": "closed"}
+COLUMNS = {"draft": ("Draft", "Saved, plan not built yet"), "progress": ("In progress", "Plan built, prep underway"),
+           "closed": ("Closed", "Every task done")}
+COLUMN_OF = {"draft": "draft", "pitch": "progress", "signed": "progress", "prep": "progress", "live": "progress",
+             "in_escrow": "progress", "closed": "closed"}
 CLOSED_SHOWN = 8
 ACTION_LABELS = {"quote_request": "Quote request", "booking": "Booking", "decline": "Decline",
                  "reschedule": "Reschedule", "seller_update": "Seller update", "cost_summary": "Cost summary",
@@ -128,19 +129,25 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         counts = pending_counts(db, realtor.id)
         items = []
         for l in rows:
+            if l.stage == "draft":
+                items.append({"l": l, "s": None, "pending": 0, "next": None, "c": None})
+                continue
             s = co.compute(db, l, today)
             nxt = next((v for v in s.tasks if v.task.status != "done"), None)
             items.append({"l": l, "s": s, "pending": counts.get(l.id, 0), "next": nxt, "c": co.cost_summary(db, l)})
         order = {"late": 0, "tight": 1, "on_track": 2, "unset": 3}
-        items.sort(key=lambda i: (i["l"].stage == "live", order[i["s"].health], -i["pending"]))
+        items.sort(key=lambda i: (i["l"].stage == "live", order[i["s"].health] if i["s"] else 3, -i["pending"]))
+        drafts = [i for i in items if i["l"].stage == "draft"]
+        drafts.sort(key=lambda i: i["l"].created_at, reverse=True)
         columns = {k: [i for i in items if COLUMN_OF[i["l"].stage] == k] for k in COLUMNS}
+        columns["draft"] = drafts
         columns["closed"].sort(key=lambda i: i["l"].created_at, reverse=True)
         closed_total = len(columns["closed"])
         if view != "all":
             columns["closed"] = columns["closed"][:CLOSED_SHOWN]
         stats = {
-            "in_prep": sum(1 for i in items if i["l"].stage in ("signed", "prep")),
-            "live": sum(1 for i in items if i["l"].stage == "live"),
+            "drafts": len(drafts),
+            "in_progress": len(columns["progress"]),
             "at_risk": sum(1 for i in items if i["l"].stage in ("signed", "prep") and i["s"].health in ("late", "tight")),
             "needs_you": sum(counts.values()),
         }
@@ -149,7 +156,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         return render(request, "listings.html", {"realtor": realtor, "csrf": csrf, "items": items, "view": view,
                                                  "stats": stats, "stages": STAGE_LABELS, "today": today, "done": done,
                                                  "columns": columns, "closed_total": closed_total,
-                                                 "col_of": COLUMN_OF.get,
+                                                 "col_of": COLUMN_OF.get, "columns_meta": COLUMNS,
                                                  "rule": co.describe_rule(settings)})
 
     lookup_svc = PropertyLookup(cfg)
@@ -189,64 +196,146 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
                                  "Check the street and city, or enter the details by hand."})
         return JSONResponse({"ok": True, "facts": facts.as_dict(), "summary": summary(facts)})
 
+    def own_draft(db, realtor, draft_id: str) -> CoordListing | None:
+        if not draft_id:
+            return None
+        l = own(db, CoordListing, draft_id, realtor)
+        return l if l.stage == "draft" else None
+
     @app.get("/listings/new", response_class=HTMLResponse)
-    def listing_new(request: Request, ctx=Depends(current), error: str = "", paid: int = 0):
+    def listing_new(request: Request, ctx=Depends(current), error: str = "", paid: int = 0, draft: str = ""):
         realtor, csrf, db = ctx
-        if not bl.allowance(db, cfg, app.state.stripe, realtor).can_create:
-            return RedirectResponse("/billing/new-listing", status_code=303)
+        d = own_draft(db, realtor, draft)
+        if draft and d is None:  # the plan was built meanwhile
+            return RedirectResponse(f"/listings/{draft}", status_code=303)
         today = today_fn()
         have = {t for (t,) in db.execute(select(Vendor.trade).where(Vendor.realtor_id == realtor.id)).all()}
         st = co.settings_for(db, realtor.id)
+        plan = (d.draft_plan or {}) if d else {}
+        prefill = {}
+        if d:
+            for k in ("address", "city", "beds", "baths", "sqft", "lot_sqft", "year_built", "property_type", "zip",
+                      "latitude", "longitude", "facts_source", "list_price", "access_notes", "seller_name",
+                      "seller_email", "context"):
+                v = getattr(d, k)
+                if v not in (None, ""):
+                    prefill[k] = str(v)
+            if d.seller_phone:
+                prefill["seller_phone"] = d.seller_phone
+            if d.home_features:
+                prefill["home_features"] = json.dumps(d.home_features)
+            for k in ("prep_start", "target_live"):
+                if getattr(d, k):
+                    prefill[k] = getattr(d, k).isoformat()
         db.commit()
         return render(request, "listing_new.html", {
             "realtor": realtor, "csrf": csrf, "groups": co.GROUPS, "trades": co.TRADES, "have": have,
-            "defaults": co.default_items(st), "default_notes": st.default_item_notes or {},
+            "defaults": set(plan["scope"]) if "scope" in plan else co.default_items(st),
+            "default_notes": plan["notes"] if "notes" in plan else (st.default_item_notes or {}),
             "error": error, "default_start": today + timedelta(days=1),
             "default_live": today + timedelta(days=co.days_to_live(st)),
             "lookup_on": lookup_svc.enabled, "home_types": HOME_TYPES, "suggest_on": addresses.enabled,
-            "paid": paid, "allow": bl.allowance(db, cfg, app.state.stripe, realtor)})
+            "paid": paid, "allow": bl.allowance(db, cfg, app.state.stripe, realtor), "draft": d, "prefill": prefill})
 
     @app.post("/listings/new")
     async def listing_create(request: Request, ctx=Depends(current)):
+        """Save a draft (free, nothing sent) or build the plan (uses the free listing or a credit)."""
         realtor, _, db = ctx
         form = await request.form()
         check_csrf(request, form.get("csrf_token", ""))
+        d = own_draft(db, realtor, form.get("draft_id") or "")
+        if form.get("draft_id") and d is None:
+            return RedirectResponse(f"/listings/{form.get('draft_id')}", status_code=303)
+        again = f"/listings/new?draft={d.id}" if d else "/listings/new"
         address = (form.get("address") or "").strip()
         try:
             start = date.fromisoformat(form["prep_start"]) if form.get("prep_start") else None
             live = date.fromisoformat(form["target_live"]) if form.get("target_live") else None
         except ValueError:
-            return back("/listings/new", error="Check the dates.")
+            return back(again, error="Check the dates.")
         if not address:
-            return back("/listings/new", error="Address is required.")
-        if not bl.allowance(db, cfg, app.state.stripe, realtor).can_create:
-            return RedirectResponse("/billing/new-listing", status_code=303)
+            return back(again, error="Address is required.")
         scope = {k for k in form.getlist("scope") if k in co.ITEMS}
         notes = {k[5:]: v for k, v in form.items() if k.startswith("note_") and k[5:] in co.ITEMS and v.strip()}
-        listing = co.create_listing(
-            db, realtor, address=address, target_live=live, prep_start=start, today=today_fn(), scope=scope,
-            notes=notes, svc=svc, city=(form.get("city") or "").strip() or None,
-            seller_name=(form.get("seller_name") or "").strip() or None,
-            seller_email=(form.get("seller_email") or "").strip() or None,
-            seller_phone=e164(form.get("seller_phone")), list_price=_int(form.get("list_price")),
-            access_notes=(form.get("access_notes") or "").strip() or None, **_home_fields(form))
+        fields = dict(city=(form.get("city") or "").strip() or None,
+                      seller_name=(form.get("seller_name") or "").strip() or None,
+                      seller_email=(form.get("seller_email") or "").strip() or None,
+                      seller_phone=e164(form.get("seller_phone")), list_price=_int(form.get("list_price")),
+                      access_notes=(form.get("access_notes") or "").strip() or None, **_home_fields(form))
+        building = form.get("save") != "draft"
+        if building and not bl.allowance(db, cfg, app.state.stripe, realtor).can_create:
+            building = False  # keep what they typed as a draft, then ask them to pay
+            pay = True
+        else:
+            pay = False
+
+        if not building:  # save (or update) the draft
+            if d is None:
+                d = co.create_listing(db, realtor, address=address, target_live=live, prep_start=start,
+                                      today=today_fn(), scope=scope, notes=notes, draft=True, **fields)
+            else:
+                d.address, d.target_live, d.prep_start = address, live, start or today_fn()
+                for k, v in fields.items():
+                    setattr(d, k, v)
+                co.save_draft_plan(d, scope, notes)
+            d.context = (form.get("context") or "").strip() or None
+            up = form.get("context_file")
+            if up is not None and getattr(up, "filename", ""):
+                data = await up.read()
+                if data:
+                    try:
+                        lc.add_text(d, lc.extract_text(up.filename, data), up.filename)
+                    except lc.ContextError as e:
+                        db.commit()
+                        return back(f"/listings/new?draft={d.id}", error=str(e))
+            db.commit()
+            if pay:
+                return RedirectResponse(f"/billing/new-listing?draft={d.id}", status_code=303)
+            return back("/listings", done=f"Saved {address} as a draft. Build the plan when you're ready; "
+                                          "nothing goes out until then.")
+
+        if d is None:
+            listing = co.create_listing(db, realtor, address=address, target_live=live, prep_start=start,
+                                        today=today_fn(), scope=scope, notes=notes, svc=svc, **fields)
+            replace = False
+        else:
+            listing = d
+            listing.address, listing.target_live, listing.prep_start = address, live, start or today_fn()
+            for k, v in fields.items():
+                setattr(listing, k, v)
+            co.build_plan(db, realtor, listing, scope, notes, today_fn(), svc=svc)
+            replace = True
         bl.use_credit(db, cfg, app.state.stripe, realtor, listing)
         db.commit()
         auto_find(db, realtor, listing)
         note = ""
         try:
-            if await take_context(db, realtor, listing, form, replace=False):
+            if await take_context(db, realtor, listing, form, replace=replace):
                 note = "&read=1"
         except lc.ContextError as e:
             db.rollback()
             note = "&error=" + urlquote(str(e))
         return RedirectResponse(f"/listings/{listing.id}?created=1{note}", status_code=303)
 
+    @app.post("/listings/{listing_id}/draft/delete")
+    def draft_delete(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        d = own_draft(db, realtor, listing_id)
+        if d is None:
+            raise HTTPException(status_code=404)
+        address = d.address
+        co.delete_listing(db, realtor, d)
+        db.commit()
+        return back("/listings", done=f"Deleted the draft for {address}.")
+
     @app.get("/listings/{listing_id}", response_class=HTMLResponse)
     def listing_page(request: Request, listing_id: str, ctx=Depends(current)):
         realtor, csrf, db = ctx
         today = today_fn()
         listing = own(db, CoordListing, listing_id, realtor)
+        if listing.stage == "draft":
+            return RedirectResponse(f"/listings/new?draft={listing.id}", status_code=303)
         s = co.compute(db, listing, today)
         actions = db.scalars(select(Action).where(Action.listing_id == listing.id, Action.status == "pending")
                              .order_by(Action.created_at)).all()
@@ -463,14 +552,22 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         listing = own(db, CoordListing, listing_id, realtor)
         if to not in COLUMNS:
             raise HTTPException(400)
-        if COLUMN_OF[listing.stage] != to:
-            if to == "closed":
-                co.complete_listing(db, realtor, listing)
-            else:
-                listing.stage = "prep" if to == "draft" else "live"
-                log_event(db, "stage_changed", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
-                          stage=listing.stage, via="board")
-            db.commit()
+        here = COLUMN_OF[listing.stage]
+        if here == to:
+            return JSONResponse({"ok": True, "stage": listing.stage})
+        if here == "draft":  # a draft starts by building its plan, on the form
+            return JSONResponse({"ok": False, "go": f"/listings/new?draft={listing.id}"})
+        if to == "draft":
+            return JSONResponse({"ok": False, "message": "A listing with a plan can't go back to Draft."})
+        if to == "closed":
+            co.complete_listing(db, realtor, listing)
+        else:  # reopened
+            went_live = db.scalar(select(CoordTask).where(CoordTask.listing_id == listing.id, CoordTask.key == "live",
+                                                          CoordTask.status == "done"))
+            listing.stage = "live" if went_live else "prep"
+            log_event(db, "stage_changed", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
+                      stage=listing.stage, via="board")
+        db.commit()
         return JSONResponse({"ok": True, "stage": listing.stage})
 
     @app.post("/listings/{listing_id}/complete")
@@ -478,6 +575,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         realtor, _, db = ctx
         check_csrf(request, csrf_token)
         listing = own(db, CoordListing, listing_id, realtor)
+        if listing.stage == "draft":
+            return RedirectResponse(f"/listings/new?draft={listing.id}", status_code=303)
         dropped = co.complete_listing(db, realtor, listing)
         db.commit()
         extra = f" {dropped} unsent draft{'s' if dropped != 1 else ''} cleared." if dropped else ""

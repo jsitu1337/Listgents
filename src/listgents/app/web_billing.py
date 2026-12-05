@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.params import Depends
@@ -29,34 +30,49 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg, get_db, stripe: bl.
 
     app.state.listing_price = price_or_none
 
+    def draft_of(db, realtor, draft: str):
+        """The agent's own draft listing waiting on this payment, if any."""
+        from listgents.app.db import CoordListing
+
+        if not re.fullmatch(r"[0-9a-f]{32}", draft or ""):
+            return None
+        d = db.get(CoordListing, draft)
+        return d if d is not None and d.realtor_id == realtor.id and d.stage == "draft" else None
+
+    def form_url(d) -> str:
+        return f"/listings/new?draft={d.id}" if d else "/listings/new"
+
     @app.get("/billing/new-listing", response_class=HTMLResponse)
-    def paywall(request: Request, ctx=Depends(current), error: str = "", canceled: int = 0):
+    def paywall(request: Request, ctx=Depends(current), error: str = "", canceled: int = 0, draft: str = ""):
         realtor, csrf, db = ctx
+        d = draft_of(db, realtor, draft)
         a = bl.allowance(db, cfg, stripe, realtor)
         if a.can_create:
-            return RedirectResponse("/listings/new", status_code=303)
+            return RedirectResponse(form_url(d), status_code=303)
         return render(request, "billing_paywall.html", {
             "realtor": realtor, "csrf": csrf, "price": price_or_none(), "a": a, "error": error,
-            "canceled": canceled, "terms_ok": acct.terms_current(realtor)})
+            "canceled": canceled, "terms_ok": acct.terms_current(realtor), "draft": d})
 
     @app.post("/billing/checkout")
-    def checkout(request: Request, csrf_token: str = Form(...), ctx=Depends(current)):
+    def checkout(request: Request, csrf_token: str = Form(...), draft: str = Form(""), ctx=Depends(current)):
         realtor, _, db = ctx
         check_csrf(request, csrf_token)
+        d = draft_of(db, realtor, draft)
         if not stripe.enabled:
-            return RedirectResponse("/listings/new", status_code=303)
+            return RedirectResponse(form_url(d), status_code=303)
         if not acct.terms_current(realtor):
             return RedirectResponse("/account/legal?error=Accept+the+current+terms+before+paying.", status_code=303)
         base = cfg.app_base_url
+        dq = f"&draft={d.id}" if d else ""
         try:
-            url = stripe.checkout(realtor, f"{base}/billing/done?session_id={{CHECKOUT_SESSION_ID}}",
-                                  f"{base}/billing/new-listing?canceled=1")
+            url = stripe.checkout(realtor, f"{base}/billing/done?session_id={{CHECKOUT_SESSION_ID}}{dq}",
+                                  f"{base}/billing/new-listing?canceled=1{dq}")
         except bl.BillingError as e:
-            return RedirectResponse(f"/billing/new-listing?error={_q(str(e))}", status_code=303)
+            return RedirectResponse(f"/billing/new-listing?error={_q(str(e))}{dq}", status_code=303)
         return RedirectResponse(url, status_code=303)
 
     @app.get("/billing/done", response_class=HTMLResponse)
-    def done(request: Request, session_id: str = "", ctx=Depends(current)):
+    def done(request: Request, session_id: str = "", draft: str = "", ctx=Depends(current)):
         realtor, csrf, db = ctx
         if not session_id.startswith("cs_"):
             return RedirectResponse("/account/billing", status_code=303)
@@ -70,7 +86,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg, get_db, stripe: bl.
         c = bl.record_session(db, s, f"realtor:{realtor.id}")
         db.commit()
         if c is not None and c.status == "paid":
-            return RedirectResponse("/listings/new?paid=1", status_code=303)
+            d = draft_of(db, realtor, draft)
+            return RedirectResponse(form_url(d) + ("&" if d else "?") + "paid=1", status_code=303)
         return render(request, "billing_paywall.html", {
             "realtor": realtor, "csrf": csrf, "price": price_or_none(), "a": bl.allowance(db, cfg, stripe, realtor),
             "pending": True, "error": "", "canceled": 0, "terms_ok": True})

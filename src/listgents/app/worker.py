@@ -93,10 +93,15 @@ def run_once(database: Database, svc: Services, max_jobs: int = 50) -> int:
 
 
 def run_sweep(database: Database, svc: Services) -> None:
+    from listgents.app.coordinator import close_finished
     from listgents.app.proactive import sweep
 
     with database.session() as db:
         report = sweep(db, svc)
+        closed = close_finished(db)
+        db.commit()
+    if closed:
+        log.info("closed %s finished listing(s)", closed)
     if report.created or report.resolved:
         log.info("proactive sweep: %s", report.summary())
 

@@ -578,6 +578,8 @@ def complete_task(db: Session, realtor: Realtor, task: CoordTask, today: date | 
         listing.stage = "prep"
     log_event(db, "task_done", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id, task=task.key,
               final_cost=task.final_cost)
+    db.flush()
+    close_if_finished(db, realtor, listing)
 
 
 def approve_action(db: Session, svc, realtor: Realtor, action: Action, body: str | None = None,
@@ -808,6 +810,8 @@ def set_checklist(db: Session, realtor: Realtor, listing: CoordListing, wanted: 
     if change.added or change.removed:
         log_event(db, "checklist_changed", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
                   added=change.added, removed=change.removed)
+        db.flush()
+        close_if_finished(db, realtor, listing)
     return change
 
 
@@ -835,13 +839,65 @@ def _withdraw(db: Session, realtor: Realtor, listing: CoordListing, t: CoordTask
 def create_listing(db: Session, realtor: Realtor, *, address: str, target_live: date | None,
                    scope: set[str], prep_start: date | None = None, today: date | None = None,
                    draft_requests: bool = True, notes: dict[str, str] | None = None, svc=None,
-                   **fields) -> CoordListing:
+                   draft: bool = False, **fields) -> CoordListing:
+    """A new listing with its plan built. With draft=True it's only saved: no tasks, nothing drafted, and it
+    doesn't count toward the agent's listings until they build the plan."""
     today = today or date.today()
     notes = notes or {}
     listing = CoordListing(realtor_id=realtor.id, address=address.strip(), target_live=target_live,
-                           prep_start=prep_start or today, stage=fields.pop("stage", "signed"), **fields)
+                           prep_start=prep_start or today, stage="draft" if draft else fields.pop("stage", "signed"),
+                           **fields)
     db.add(listing)
     db.flush()
+    if draft:
+        save_draft_plan(listing, scope, notes)
+        log_event(db, "draft_saved", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id)
+        return listing
+    _build(db, realtor, listing, scope, notes, today, draft_requests, svc)
+    return listing
+
+
+def save_draft_plan(listing: CoordListing, scope: set[str], notes: dict[str, str]) -> None:
+    listing.draft_plan = {"scope": sorted(k for k in scope if k in ITEMS),
+                          "notes": {k: v for k, v in notes.items() if k in ITEMS}}
+
+
+def build_plan(db: Session, realtor: Realtor, listing: CoordListing, scope: set[str],
+               notes: dict[str, str] | None = None, today: date | None = None, svc=None) -> CoordListing:
+    """Turn a draft into a real listing: lay out the plan and draft the quote requests."""
+    if listing.stage != "draft":
+        raise CoordError("This listing's plan is already built.")
+    listing.stage, listing.draft_plan = "signed", None
+    listing.created_at = now()  # the listing starts now: billing and the refund window count from here
+    _build(db, realtor, listing, scope, notes or {}, today or date.today(), True, svc)
+    return listing
+
+
+def close_if_finished(db: Session, realtor: Realtor, listing: CoordListing) -> bool:
+    """Every task on the checklist is done, so there's nothing left for the coordinator: close the listing."""
+    if listing.stage in ("draft", "closed"):
+        return False
+    tasks = db.scalars(select(CoordTask).where(CoordTask.listing_id == listing.id)).all()
+    open_ = [t for t in tasks if t.status != "skipped"]
+    if not open_ or any(t.status != "done" for t in open_):
+        return False
+    complete_listing(db, realtor, listing, auto=True)
+    return True
+
+
+def close_finished(db: Session) -> int:
+    """Close every open listing whose tasks are all done (for ones that finished before auto-close existed,
+    or by a path that didn't check). Runs with the proactive sweep."""
+    n = 0
+    for l in db.scalars(select(CoordListing).where(CoordListing.stage.not_in(("draft", "closed")))).all():
+        realtor = db.get(Realtor, l.realtor_id)
+        if realtor is not None and close_if_finished(db, realtor, l):
+            n += 1
+    return n
+
+
+def _build(db: Session, realtor: Realtor, listing: CoordListing, scope: set[str], notes: dict[str, str],
+           today: date, draft_requests: bool, svc) -> None:
     for item in CATALOG:
         if item.group == "core" or item.key in scope:
             _new_task(db, realtor, listing, item, notes.get(item.key))
@@ -855,7 +911,6 @@ def create_listing(db: Session, realtor: Realtor, *, address: str, target_live: 
                 draft_quote_requests(db, realtor, t, today, svc=svc)
             except CoordError:
                 pass
-    return listing
 
 
 # --- costs ---------------------------------------------------------------------------------
@@ -1085,7 +1140,7 @@ def pause_listing(db: Session, realtor: Realtor, listing: CoordListing) -> None:
         log_event(db, "coordinator_paused", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id)
 
 
-def complete_listing(db: Session, realtor: Realtor, listing: CoordListing) -> int:
+def complete_listing(db: Session, realtor: Realtor, listing: CoordListing, auto: bool = False) -> int:
     """The agent is done with this listing: move it to Closed and drop drafts that never went out.
     Returns how many drafts were dropped. Its history stays."""
     dropped = 0
@@ -1095,7 +1150,7 @@ def complete_listing(db: Session, realtor: Realtor, listing: CoordListing) -> in
     previous = listing.stage
     listing.stage = "closed"
     log_event(db, "listing_completed", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
-              previous_stage=previous, drafts_dropped=dropped)
+              previous_stage=previous, drafts_dropped=dropped, auto=auto)
     from listgents.app.memory import queue_review
 
     queue_review(db, listing)

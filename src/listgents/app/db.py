@@ -286,6 +286,8 @@ class CoordListing(Base):
     context_suggestions: Mapped[list | None] = mapped_column(JSON)  # [{id, kind, key, note, reason, status}]
     context_read_at: Mapped[datetime | None] = mapped_column(DateTime)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime)  # lessons taken from it, after it closed
+    # stage "draft": saved but no plan yet; the checklist picks and notes wait here until "Build the plan"
+    draft_plan: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 

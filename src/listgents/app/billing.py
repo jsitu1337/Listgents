@@ -142,7 +142,8 @@ def exempt(cfg, stripe: Stripe, realtor: Realtor) -> bool:
 def listings_made(db: Session, realtor_id: str) -> int:
     """Listings the agent has, plus ones they deleted after something went out for them (so deleting and
     re-creating can't reuse the free listing)."""
-    have = db.scalar(select(func.count()).select_from(CoordListing).where(CoordListing.realtor_id == realtor_id)) or 0
+    have = db.scalar(select(func.count()).select_from(CoordListing).where(
+        CoordListing.realtor_id == realtor_id, CoordListing.stage != "draft")) or 0  # drafts are free
     gone = db.scalar(select(func.count()).select_from(Event).where(Event.realtor_id == realtor_id,
                                                                     Event.kind == "listing_deleted")) or 0
     return have + gone

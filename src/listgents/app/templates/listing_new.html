@@ -1,15 +1,17 @@
 {% extends "base.html" %}
 {% block title %}New listing · Listgents{% endblock %}
 {% block body %}
-<div class="crumbs"><a href="/listings">Listings</a> / New</div>
+<div class="crumbs"><a href="/listings">Listings</a> / {{ 'Draft' if draft else 'New' }}</div>
 {% if request.query_params.get('welcome') %}<div class="notice">Setup's done. Add your first listing: your usual items are pre-checked, so just adjust what's different about this house.</div>{% endif %}
-<p class="eyebrow">New listing</p>
-<h1>What are we getting ready?</h1>
+<p class="eyebrow">{{ 'Draft listing' if draft else 'New listing' }}</p>
+<h1>{{ draft.address if draft else 'What are we getting ready?' }}</h1>
+{% if draft %}<p class="muted" style="margin:-6px 0 14px">Saved {{ draft.created_at|ago }}. Nothing has gone out for it. Finish the details, then build the plan.</p>{% endif %}
 {% if error %}<div class="err">{{ error }}</div>{% endif %}
-{% if paid %}<div class="notice">Payment received, thank you. Your receipt is on its way to {{ realtor.email }}. Add the listing below.</div>{% endif %}
-{% if allow and not allow.exempt %}<p class="small muted" style="margin:-4px 0 14px">{% if allow.free_left %}This one's free: your first listing is on us.{% else %}This uses {{ "your listing credit" if allow.credits == 1 else "1 of your " ~ allow.credits ~ " listing credits" }}.{% endif %}</p>{% endif %}
-<form method="post" action="/listings/new" enctype="multipart/form-data">
+{% if paid %}<div class="notice">Payment received, thank you. Your receipt is on its way to {{ realtor.email }}. {{ 'Build the plan below.' if draft else 'Add the listing below.' }}</div>{% endif %}
+{% if allow and not allow.exempt %}<p class="small muted" style="margin:-4px 0 14px">{% if allow.free_left %}Building the plan for this one is free: your first listing is on us.{% elif allow.credits %}Building the plan uses {{ "your listing credit" if allow.credits == 1 else "1 of your " ~ allow.credits ~ " listing credits" }}.{% else %}Building the plan is a one-time payment for this listing. Saving it as a draft is free.{% endif %}</p>{% endif %}
+<form method="post" action="/listings/new" enctype="multipart/form-data" id="new-listing">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  {% if draft %}<input type="hidden" name="draft_id" value="{{ draft.id }}">{% endif %}
   <div class="card prop">
     <h3>The property</h3>
     <div class="grid2">
@@ -64,9 +66,26 @@
   <h2>What should the agent get quotes for?</h2>
   <p class="small muted" style="margin-top:-4px">Check what this house needs. Add details where it helps, like "three bedrooms upstairs"; they go into the request to each vendor. Deep clean, photos, sign and lockbox are always included. You can change this list later.</p>
   {% with tasks=None %}{% include "_checklist.html" %}{% endwith %}
-  <div class="row"><button class="btn">Build the plan</button><span class="small muted">Quote requests follow your <a href="/rules">approval rules</a>.</span></div>
+  <div class="row form-foot">
+    <button class="btn" name="save" value="build">Build the plan</button>
+    <button class="btn ghost" name="save" value="draft">Save as draft</button>
+    <span class="small muted">Drafts are free and send nothing. Quote requests follow your <a href="/rules">approval rules</a>.</span>
+  </div>
 </form>
+{% if draft %}
+<form method="post" action="/listings/{{ draft.id }}/draft/delete" class="row" style="margin-top:14px" onsubmit="return confirm('Delete this draft?')">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost small danger" type="submit">Delete draft</button></form>
+{% endif %}
+{% if prefill %}
+<script>
+{
+  const f = document.getElementById('new-listing'), p = {{ prefill|tojson }};
+  for (const [k, v] of Object.entries(p)) { const el = f.elements[k]; if (el && el.type !== 'file') el.value = v; }
+}
+</script>
+{% endif %}
 <style>
+.form-foot{gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
 .lookup-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 2px}
 .facts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0 10px}
 @media(max-width:760px){.facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
