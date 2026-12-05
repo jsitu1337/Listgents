@@ -164,6 +164,15 @@ class Stripe:
             out[0].default = True  # Stripe uses the newest card when none is set
         return sorted(out, key=lambda c: not c.default)
 
+    def add_card_popup(self, realtor: Realtor) -> dict:
+        """Stripe's card form for a pop-up on the Billing tab (no charge). Returns the session id and client secret."""
+        s = self._call("POST", "/checkout/sessions", data={
+            "mode": "setup", "ui_mode": "embedded_page", "redirect_on_completion": "never",
+            "customer": self.ensure_customer(realtor), "currency": "usd",
+            "allowed_payment_method_types[0]": "card", "client_reference_id": realtor.id,
+            "metadata[realtor_id]": realtor.id, "metadata[purpose]": "add_card"})
+        return {"session_id": s["id"], "client_secret": s["client_secret"]}
+
     def add_card_checkout(self, realtor: Realtor, success_url: str, cancel_url: str) -> str:
         """A Stripe page where the agent adds a card (no charge); returns its URL."""
         return self._call("POST", "/checkout/sessions", data={

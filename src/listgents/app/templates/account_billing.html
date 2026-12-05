@@ -14,6 +14,9 @@
 .cbrand-visa{background:#1a1f71;color:#fff;border-color:#1a1f71;font-style:italic}
 .cbrand-mastercard{background:#252525;color:#fff;border-color:#252525}
 .cbrand-amex{background:#2e77bc;color:#fff;border-color:#2e77bc}
+.card-dlg{width:min(520px,calc(100% - 24px));max-height:calc(100vh - 32px);border:1px solid var(--line);border-radius:14px;padding:18px 20px;background:var(--card);color:var(--ink)}
+.card-dlg::backdrop{background:rgba(0,0,0,.45)}
+.card-frame{min-height:320px}
 .cardhead>div{flex:1 1 300px;min-width:0}.cardhead form{margin:0}
 .cinfo{flex:1;min-width:0}.dots{letter-spacing:.04em}
 .cact{display:flex;gap:6px;flex:none}.cact form{margin:0}
@@ -55,8 +58,8 @@ details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{
   <div class="spread cardhead" style="align-items:flex-start;gap:12px;flex-wrap:wrap">
     <div><h2 style="margin:0">Payment method</h2>
       <p class="small muted" style="margin:4px 0 0">Saved cards show up at checkout, so you don't retype them for each listing. You can add a backup card in case your default is declined.</p></div>
-    <form method="post" action="/account/billing/cards/add"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-      <button class="btn ghost" type="submit">Add payment method</button></form>
+    <form method="post" action="/account/billing/cards/add" id="add-card-form"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn ghost" type="submit" id="add-card-btn">Add payment method</button></form>
   </div>
   {% if card_error %}<div class="err" style="margin:12px 0 0" role="alert">{{ card_error }}</div>{% endif %}
   {% if card_msg %}<div class="notice" style="margin:12px 0 0" role="status">{{ card_msg }}</div>{% endif %}
@@ -78,8 +81,60 @@ details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{
   {% else %}
   <p class="small muted" style="margin:14px 0 0">No card on file. Add one now, or save it the first time you pay for a listing.</p>
   {% endif %}
-  <p class="tiny muted" style="margin:12px 0 0">Cards are added and kept on Stripe's secure page. Listgents never sees or stores your card number.</p>
+  <p class="tiny muted" style="margin:12px 0 0">Cards are entered in Stripe's secure form and kept by Stripe. Listgents never sees or stores your card number.</p>
 </div>
+{% endif %}
+
+{% if stripe_pk %}
+<dialog id="card-dlg" class="card-dlg" aria-labelledby="card-dlg-title">
+  <div class="spread" style="align-items:center;gap:10px;margin-bottom:10px">
+    <h2 id="card-dlg-title" style="margin:0;font-size:19px">Add a payment method</h2>
+    <button class="btn ghost small" type="button" id="card-dlg-close" aria-label="Close">Close</button>
+  </div>
+  <p class="small muted" style="margin:0 0 12px">No charge now. Your card is saved with Stripe and becomes your default for future listings.</p>
+  <div id="card-frame" class="card-frame"><p class="small muted" id="card-loading">Loading the secure card form…</p></div>
+  <div class="err" id="card-dlg-err" role="alert" hidden></div>
+</dialog>
+<script src="https://js.stripe.com/v3/"></script>
+<script>
+{
+  const pk = {{ stripe_pk|tojson }}, csrf = {{ csrf|tojson }};
+  const form = document.getElementById('add-card-form'), dlg = document.getElementById('card-dlg');
+  const frame = document.getElementById('card-frame'), err = document.getElementById('card-dlg-err');
+  let checkout = null, busy = false;
+  const post = (url, data) => fetch(url, {method: 'POST', body: new URLSearchParams({csrf_token: csrf, ...data}),
+                                          headers: {'Accept': 'application/json'}}).then(r => r.json());
+  const fail = msg => { err.textContent = msg; err.hidden = false; };
+  const teardown = () => { if (checkout) { try { checkout.destroy(); } catch (e) {} checkout = null; }
+                           frame.innerHTML = '<p class="small muted">Loading the secure card form…</p>'; busy = false; };
+  document.getElementById('card-dlg-close').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('close', teardown);
+  form.addEventListener('submit', async e => {
+    if (typeof Stripe === 'undefined') return;  // Stripe.js blocked: fall back to Stripe's own page
+    e.preventDefault();
+    if (busy) return;
+    busy = true; err.hidden = true; dlg.showModal();
+    try {
+      const s = await post('/account/billing/cards/popup', {});
+      if (!s.ok) { fail(s.message || "Couldn't open the card form."); busy = false; return; }
+      const stripe = Stripe(pk);
+      const make = stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout;
+      checkout = await make.call(stripe, {
+        fetchClientSecret: async () => s.client_secret,
+        onComplete: async () => {
+          const r = await post('/account/billing/cards/popup/done', {session_id: s.session_id});
+          if (r.ok) { location.href = r.go; } else { fail(r.message || "Stripe didn't confirm the card."); }
+        },
+      });
+      frame.innerHTML = '';
+      checkout.mount('#card-frame');
+    } catch (x) {
+      fail("Couldn't load the card form. Check your connection and try again.");
+      busy = false;
+    }
+  });
+}
+</script>
 {% endif %}
 
 <div class="card" id="invoices">

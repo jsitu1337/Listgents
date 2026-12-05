@@ -118,6 +118,43 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg, get_db, stripe: bl.
         db.commit()  # keeps a newly created Stripe customer id
         return RedirectResponse(url, status_code=303)
 
+    @app.post("/account/billing/cards/popup")
+    def card_popup(request: Request, csrf_token: str = Form(...), ctx=Depends(current)):
+        """Start Stripe's card form for the pop-up. JSON: the client secret Stripe.js needs."""
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        if not (stripe.enabled and cfg.stripe_publishable_key):
+            return JSONResponse({"ok": False, "message": "Billing isn't set up yet."}, status_code=400)
+        try:
+            s = stripe.add_card_popup(realtor)
+        except bl.BillingError as e:
+            db.commit()
+            log.warning("card pop-up failed: %s", e)
+            return JSONResponse({"ok": False, "message": str(e)}, status_code=502)
+        log_event(db, "card_add_started", f"realtor:{realtor.id}", realtor.id, None, via="popup")
+        db.commit()  # keeps a newly created Stripe customer id
+        return JSONResponse({"ok": True, **s})
+
+    @app.post("/account/billing/cards/popup/done")
+    def card_popup_done(request: Request, csrf_token: str = Form(...), session_id: str = Form(...),
+                        ctx=Depends(current)):
+        """The pop-up finished: make the new card the default. JSON."""
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        if not session_id.startswith("cs_") or not realtor.stripe_customer_id:
+            return JSONResponse({"ok": False, "message": "Stripe didn't confirm the card."}, status_code=400)
+        try:
+            pm = stripe.finish_add_card(realtor, session_id)
+        except bl.BillingError as e:
+            return JSONResponse({"ok": False, "message": str(e)}, status_code=502)
+        if pm is None:
+            return JSONResponse({"ok": False, "message": "Stripe didn't confirm the card. Try adding it again."},
+                                status_code=400)
+        log_event(db, "card_added", f"realtor:{realtor.id}", realtor.id, None, via="popup")
+        db.commit()
+        return JSONResponse({"ok": True, "go": "/account/billing?card_msg=" + _q("Card saved and set as your default.")
+                             + "#cards"})
+
     @app.get("/account/billing/cards/done")
     def card_done(request: Request, session_id: str = "", ctx=Depends(current)):
         realtor, _, db = ctx
