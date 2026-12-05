@@ -375,6 +375,7 @@ def test_cards_on_file_and_invoices(tmp_path):
     assert r.headers["location"] == "https://checkout.stripe.com/c/pay/cs_new"
     sent = fake.created[-1]
     assert sent["mode"] == "setup" and sent["customer"] == "cus_new" and "cards/done" in sent["success_url"]
+    assert sent["allowed_payment_method_types[0]"] == "card" and "payment_method_types[0]" not in sent
     with app.state.db.session() as s:
         assert s.get(Realtor, rid).stripe_customer_id == "cus_new"
     # back from Stripe: the card becomes the default
@@ -411,3 +412,19 @@ def test_invoices_table_links_the_pdf(tmp_path):
     page = c.get("/account/billing").text
     assert "LG-0001" in page and "https://pay.stripe.com/invoice/in_1/pdf" in page and "Download PDF" in page
     assert "$149.00" in page and ">Paid<" in page and "not used yet" in page
+
+
+def test_a_stripe_error_on_add_card_shows_in_the_cards_section(tmp_path):
+    app, c, fake, rid = setup(tmp_path)
+    real = fake.handle
+
+    def refuse(req):
+        if req.url.path == "/v1/checkout/sessions":
+            return httpx.Response(400, json={"error": {"message": "The parameter is no longer supported."}})
+        return real(req)
+    fake.http._transport = httpx.MockTransport(refuse)
+    r = c.post("/account/billing/cards/add", data={"csrf_token": tok(c, "/account/billing")}, follow_redirects=False)
+    assert r.headers["location"].startswith("/account/billing?card_error=") and r.headers["location"].endswith("#cards")
+    page = c.get(r.headers["location"]).text
+    cards = page[page.index('id="cards"'):page.index('id="invoices"')]
+    assert "The parameter is no longer supported." in cards

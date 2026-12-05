@@ -95,7 +95,10 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg, get_db, stripe: bl.
 
     # --- cards on file ----------------------------------------------------------------------------
     def to_billing(msg: str = "", error: str = "") -> RedirectResponse:
-        q = f"?msg={_q(msg)}" if msg else (f"?error={_q(error)}" if error else "")
+        """Back to the cards section, with the message shown there (not at the top, out of view)."""
+        q = f"?card_msg={_q(msg)}" if msg else (f"?card_error={_q(error)}" if error else "")
+        if error:
+            log.warning("card change failed: %s", error)
         return RedirectResponse(f"/account/billing{q}#cards", status_code=303)
 
     @app.post("/account/billing/cards/add")
