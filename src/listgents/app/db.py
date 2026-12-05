@@ -64,6 +64,7 @@ class Realtor(Base):
     terms_version: Mapped[str | None] = mapped_column(String(16))  # version of the terms they accepted
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime)
     deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime)
+    deactivated_at: Mapped[datetime | None] = mapped_column(DateTime)  # turned off by an admin; data kept
     # --- sign-in -----------------------------------------------------------------------------
     password_hash: Mapped[str | None] = mapped_column(String(255))  # scrypt; blank = no password yet
     password_set_at: Mapped[datetime | None] = mapped_column(DateTime)

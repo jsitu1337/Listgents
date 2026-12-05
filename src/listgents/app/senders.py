@@ -108,7 +108,9 @@ class Outbox:
         row = MessageOut(realtor_id=realtor.id, inquiry_id=inquiry_id, purpose=purpose, channel=msg.channel,
                          to=msg.to, from_=msg.from_, subject=msg.subject, body=msg.body, edited=edited,
                          provider="dry_run", status="logged")
-        if realtor.deletion_requested_at and purpose not in ACCOUNT_PURPOSES:
+        if realtor.deactivated_at:
+            row.status, row.error = "failed", "Account is deactivated; nothing is sent for it."
+        elif realtor.deletion_requested_at and purpose not in ACCOUNT_PURPOSES:
             row.status, row.error = "failed", "Account is scheduled for deletion; nothing is sent for it."
         elif client is not None:
             row.provider = ("resend" if client is self.resend else "postmark") if msg.channel == "email" else "twilio"
