@@ -55,3 +55,12 @@ def test_app_pages_are_noindex_and_legal_pages_are_indexable(tmp_path):
         t = c.get(p).text
         assert 'content="index, follow"' in t and f'href="https://listgents.com{p}"' in t
     assert c.get("/static/brand/og-image.png").status_code == 200
+
+
+def test_video_upload_date_has_time_and_timezone():
+    from datetime import datetime
+
+    from listgents.app.web_seo import DEMO_UPLOADED
+
+    d = datetime.fromisoformat(DEMO_UPLOADED)
+    assert d.tzinfo is not None and "T" in DEMO_UPLOADED

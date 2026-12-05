@@ -18,7 +18,7 @@ from fastapi.responses import PlainTextResponse, Response
 from listgents.app import account as acct
 
 SITE_UPDATED = "2026-12-04"  # last meaningful change to the landing page
-DEMO_UPLOADED = "2026-12-04"
+DEMO_UPLOADED = "2026-12-04T09:00:00-08:00"  # full date-time with timezone, as Google asks
 
 TAGLINE = "Your AI listing coordinator"
 SUMMARY = ("Listgents is an AI listing coordinator for real estate agents. It requests quotes from the agent's "
