@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 
 from listgents.agent import PRESETS, RealtorAgent
 from listgents.app import account as acct
+from listgents.app import passwords as pw
 from listgents.app import resend_email
 from listgents.app.llm_guard import attach_alerts
 from listgents.app import secrets as sec
@@ -38,6 +39,7 @@ from listgents.app.migrate import prepare as prepare_db
 from listgents.app.web_account import TABS as ACCOUNT_TABS
 from listgents.app.web_account import mount as mount_account
 from listgents.app.web_landing import mount as mount_landing
+from listgents.app.web_admin import mount as mount_admin
 from listgents.app.web_listings import mount as mount_listings
 from listgents.app.web_mobile import mount as mount_mobile
 from listgents.app.web_onboarding import mount as mount_onboarding
@@ -284,29 +286,98 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
 
     # --- login -----------------------------------------------------------------
     @app.get("/login", response_class=HTMLResponse)
-    def login_page(request: Request, next: str = "/listings", sent: int = 0, db=Depends(get_db)):
+    def login_page(request: Request, next: str = "/listings", db=Depends(get_db)):
         demo = db.scalars(select(Realtor).order_by(Realtor.created_at)).all() if cfg.dev_mode else []
-        return render(request, "login.html", {"next": next, "sent": sent, "demo": demo})
+        return render(request, "login.html", {"next": next, "demo": demo, "error": None, "email": ""})
+
+    def send_set_password(db, realtor: Realtor, *, invite: bool) -> None:
+        """Email an invite (new agent) or a reset link (existing agent) to set a password."""
+        token = pw.set_password_token(cfg.app_secret, realtor, pw.INVITE_TTL if invite else pw.RESET_TTL)
+        link = f"{cfg.app_base_url}/set-password?token={token}"
+        first = realtor.name.split()[0] if realtor.name else "there"
+        if invite:
+            subject = "You're invited to Listgents"
+            body = (f"Hi {first},\n\nYou're approved for the Listgents pilot. Listgents is your AI listing "
+                    "coordinator: it gets quotes from your vendors, books the ones that keep your go-live date, "
+                    "and follows up so you don't have to.\n\n"
+                    f"Create your password to get started:\n{link}\n\n"
+                    "This link works once and expires in 7 days. After that, sign in any time at "
+                    f"{cfg.app_base_url}/login\n\nQuestions? Just reply to this email.\n\nJason Situ\nFounder, Listgents")
+            realtor.invited_at = now()
+        else:
+            subject = "Reset your Listgents password"
+            body = (f"Hi {first},\n\nUse this link to set a new Listgents password:\n{link}\n\n"
+                    "It works once and expires in 1 hour. If you didn't ask for this, you can ignore this email; "
+                    "your password won't change.")
+            pw.record_reset(db, realtor)
+        svc.outbox.send(db, realtor, Outgoing("email", realtor.email, body, subject=subject),
+                        purpose="invite" if invite else "password_reset")
+        db.commit()
+
+    app.state.send_set_password = send_set_password
 
     @app.post("/login")
-    def login_submit(request: Request, email: str = Form(...), next: str = Form("/listings"), db=Depends(get_db)):
-        realtor = db.scalar(select(Realtor).where(func.lower(Realtor.email) == email.strip().lower()))
-        if realtor:
-            token = sec.sign(cfg.app_secret, "login", {"rid": realtor.id}, LOGIN_TTL)
-            link = f"{cfg.app_base_url}/auth?token={token}&next={quote(next)}"
-            svc.outbox.send(db, realtor, Outgoing("email", realtor.email,
-                                                  f"Sign in to Listgents:\n\n{link}\n\nThis link expires in 15 minutes.",
-                                                  subject="Your sign-in link"), purpose="login_link")
+    def login_submit(request: Request, email: str = Form(...), password: str = Form(""),
+                     next: str = Form("/listings"), db=Depends(get_db)):
+        addr = email.strip().lower()
+        if pw.locked(db, addr):
+            return render(request, "login.html", {"next": next, "email": email, "demo": [], "error":
+                          "Too many tries. Wait 15 minutes, or reset your password below."}, status_code=429)
+        realtor = db.scalar(select(Realtor).where(func.lower(Realtor.email) == addr))
+        if realtor is None or not pw.check_password(password, realtor.password_hash):
+            pw.record_failure(db, addr)
             db.commit()
-        return RedirectResponse(f"/login?sent=1&next={quote(next)}", status_code=303)
+            return render(request, "login.html", {"next": next, "email": email, "demo": [], "error":
+                          "That email and password don't match an approved Listgents account."}, status_code=401)
+        log_event(db, "login_ok", f"realtor:{realtor.id}", realtor.id, None)
+        db.commit()
+        return start_session(realtor, next)
 
     @app.get("/auth")
-    def auth(token: str, next: str = "/listings", db=Depends(get_db)):
-        data = sec.verify(cfg.app_secret, "login", token)
-        realtor = db.get(Realtor, data["rid"]) if data else None
+    def auth_retired():
+        # Emailed sign-in links were replaced by passwords; old links land on the sign-in page.
+        return RedirectResponse("/login?expired=1", status_code=303)
+
+    @app.get("/forgot", response_class=HTMLResponse)
+    def forgot_page(request: Request, email: str = ""):
+        return render(request, "forgot.html", {"email": email, "sent": False})
+
+    @app.post("/forgot", response_class=HTMLResponse)
+    def forgot_submit(request: Request, email: str = Form(...), db=Depends(get_db)):
+        addr = email.strip().lower()
+        realtor = db.scalar(select(Realtor).where(func.lower(Realtor.email) == addr))
+        if realtor is not None and pw.may_send_reset(db, addr):
+            send_set_password(db, realtor, invite=False)
+        # Same answer either way, so this page can't be used to find out who has an account.
+        return render(request, "forgot.html", {"email": email, "sent": True})
+
+    @app.get("/set-password", response_class=HTMLResponse)
+    def set_password_page(request: Request, token: str = "", db=Depends(get_db)):
+        realtor = pw.realtor_for_token(db, cfg.app_secret, token)
+        return render(request, "set_password.html", {"token": token, "who": realtor, "error": None,
+                                                      "min": pw.MIN_LENGTH},
+                      status_code=200 if realtor else 410)
+
+    @app.post("/set-password", response_class=HTMLResponse)
+    def set_password_submit(request: Request, token: str = Form(...), password: str = Form(...),
+                            confirm: str = Form(...), db=Depends(get_db)):
+        realtor = pw.realtor_for_token(db, cfg.app_secret, token)
         if realtor is None:
-            return RedirectResponse("/login?expired=1", status_code=303)
-        return start_session(realtor, next)
+            return render(request, "set_password.html", {"token": token, "who": None, "error": None,
+                                                         "min": pw.MIN_LENGTH}, status_code=410)
+        problem = pw.problem_with(password, confirm, realtor.email)
+        if problem:
+            return render(request, "set_password.html", {"token": token, "who": realtor, "error": problem,
+                                                         "min": pw.MIN_LENGTH}, status_code=400)
+        pw.set_password(db, realtor, password)
+        db.commit()
+        return start_session(realtor, "/listings")
+
+    @app.get("/account/password")
+    def change_password(request: Request, ctx=Depends(current)):
+        realtor, _, db = ctx
+        token = pw.set_password_token(cfg.app_secret, realtor, pw.RESET_TTL)
+        return RedirectResponse(f"/set-password?token={token}", status_code=303)
 
     @app.post("/login/dev")
     def login_dev(realtor_id: str = Form(...), db=Depends(get_db), _=Depends(require_dev)):
@@ -517,6 +588,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
     mount_landing(app, render=render, cfg=cfg, database=database, session_cookie=SESSION_COOKIE, svc=svc)
     mount_account(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg, svc=svc, database=database)
     mount_mobile(app, render=render, svc=svc, cfg=cfg, database=database)
+    mount_admin(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg)
     return app
 
 

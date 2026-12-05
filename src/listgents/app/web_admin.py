@@ -1,0 +1,114 @@
+"""Founder admin: approve early-access requests, add agents, and send invites.
+
+Only emails in ADMIN_EMAILS (or NOTIFY_EMAIL when that's blank) can see these pages; everyone else
+gets a 404, so the page's existence isn't advertised.
+"""
+
+from __future__ import annotations
+
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.params import Depends
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import func, select
+
+from listgents.app import passwords as pw
+from listgents.app.db import CoordListing, PilotRequest, Realtor, log_event, now
+from listgents.app.seed import e164
+
+
+def mount(app: FastAPI, *, current, render, check_csrf, cfg) -> None:
+    def admin(ctx=Depends(current)):
+        realtor, csrf, db = ctx
+        if not cfg.is_admin(realtor.email):
+            raise HTTPException(status_code=404)
+        return realtor, csrf, db
+
+    def invite(db, agent: Realtor) -> None:
+        app.state.send_set_password(db, agent, invite=True)
+
+    @app.get("/admin", response_class=HTMLResponse)
+    def admin_page(request: Request, ctx=Depends(admin), msg: str = "", err: str = ""):
+        me, csrf, db = ctx
+        requests = db.scalars(select(PilotRequest).where(PilotRequest.status.in_(("new", "contacted")))
+                              .order_by(PilotRequest.created_at.desc())).all()
+        agents = db.scalars(select(Realtor).order_by(Realtor.created_at.desc())).all()
+        listings = dict(db.execute(select(CoordListing.realtor_id, func.count()).group_by(CoordListing.realtor_id)).all())
+        rows = []
+        for a in agents:
+            if a.password_hash:
+                status, when = "Active", a.password_set_at
+            elif a.invited_at:
+                expired = (now() - a.invited_at).total_seconds() > pw.INVITE_TTL
+                status, when = ("Invite expired" if expired else "Invited"), a.invited_at
+            else:
+                status, when = "Not invited", None
+            rows.append({"a": a, "status": status, "when": when, "listings": listings.get(a.id, 0),
+                         "demo": a.email.lower().endswith("@example.com")})
+        return render(request, "admin.html", {"realtor": me, "csrf": csrf, "requests": requests, "rows": rows,
+                                              "msg": msg, "err": err})
+
+    @app.post("/admin/requests/{req_id}/approve")
+    def approve(request: Request, req_id: str, csrf_token: str = Form(...), ctx=Depends(admin)):
+        me, _, db = ctx
+        check_csrf(request, csrf_token)
+        req = db.get(PilotRequest, req_id)
+        if req is None:
+            raise HTTPException(status_code=404)
+        agent = db.scalar(select(Realtor).where(func.lower(Realtor.email) == req.email.lower()))
+        if agent is None:
+            agent = Realtor(name=req.name, email=req.email.lower(), brokerage=req.brokerage,
+                            phone=e164(req.phone) if req.phone else None)
+            db.add(agent)
+            db.flush()
+        req.status = "pilot"
+        log_event(db, "agent_approved", f"realtor:{me.id}", agent.id, None, request=req.id)
+        db.commit()
+        if not agent.password_hash:
+            invite(db, agent)
+        return RedirectResponse(f"/admin?msg=Approved+{req.name}+and+sent+the+invite", status_code=303)
+
+    @app.post("/admin/requests/{req_id}/dismiss")
+    def dismiss(request: Request, req_id: str, csrf_token: str = Form(...), ctx=Depends(admin)):
+        _, _, db = ctx
+        check_csrf(request, csrf_token)
+        req = db.get(PilotRequest, req_id)
+        if req is not None:
+            req.status = "not_now"
+            db.commit()
+        return RedirectResponse("/admin?msg=Request+dismissed", status_code=303)
+
+    @app.post("/admin/agents")
+    def add_agent(request: Request, csrf_token: str = Form(...), name: str = Form(...), email: str = Form(...),
+                  brokerage: str = Form(""), phone: str = Form(""), send: str = Form(""), ctx=Depends(admin)):
+        me, _, db = ctx
+        check_csrf(request, csrf_token)
+        name, addr = name.strip(), email.strip().lower()
+        if not name or "@" not in addr:
+            return RedirectResponse("/admin?err=Add+a+name+and+a+valid+email", status_code=303)
+        if db.scalar(select(Realtor).where(func.lower(Realtor.email) == addr)):
+            return RedirectResponse("/admin?err=That+email+already+has+an+account", status_code=303)
+        agent = Realtor(name=name, email=addr, brokerage=brokerage.strip() or None,
+                        phone=e164(phone) if phone.strip() else None)
+        db.add(agent)
+        db.flush()
+        for req in db.scalars(select(PilotRequest).where(func.lower(PilotRequest.email) == addr)):
+            req.status = "pilot"
+        log_event(db, "agent_added", f"realtor:{me.id}", agent.id, None)
+        db.commit()
+        if send:
+            invite(db, agent)
+            return RedirectResponse(f"/admin?msg=Added+{name}+and+sent+the+invite", status_code=303)
+        return RedirectResponse(f"/admin?msg=Added+{name}", status_code=303)
+
+    @app.post("/admin/agents/{agent_id}/invite")
+    def send_invite(request: Request, agent_id: str, csrf_token: str = Form(...), ctx=Depends(admin)):
+        _, _, db = ctx
+        check_csrf(request, csrf_token)
+        agent = db.get(Realtor, agent_id)
+        if agent is None:
+            raise HTTPException(status_code=404)
+        if agent.password_hash:
+            app.state.send_set_password(db, agent, invite=False)
+            return RedirectResponse(f"/admin?msg=Sent+{agent.name}+a+password+reset+link", status_code=303)
+        invite(db, agent)
+        return RedirectResponse(f"/admin?msg=Sent+{agent.name}+an+invite", status_code=303)

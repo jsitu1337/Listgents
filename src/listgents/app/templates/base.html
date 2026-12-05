@@ -260,6 +260,7 @@ main.m{padding-top:14px}
       <a role="menuitem" href="/settings" class="{{ 'on' if p.startswith('/settings') }}">Connections</a>
       <a role="menuitem" href="/account/billing" class="{{ 'on' if p.startswith('/account/billing') }}">Plan and billing</a>
       <a role="menuitem" href="/account/legal" class="{{ 'on' if p.startswith('/account/legal') }}">Legal and your data</a>
+      {% if cfg.is_admin(realtor.email) %}<a role="menuitem" href="/admin" class="{{ 'on' if p.startswith('/admin') }}">Admin: agents</a>{% endif %}
       <form method="post" action="/logout"><button role="menuitem" type="submit">Sign out</button></form>
     </div>
   </details>

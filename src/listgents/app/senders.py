@@ -26,7 +26,7 @@ class SendError(RuntimeError):
 
 
 # Messages about the account itself still go out while it's scheduled for deletion.
-ACCOUNT_PURPOSES = {"login_link", "email_change", "account"}
+ACCOUNT_PURPOSES = {"login_link", "email_change", "account", "invite", "password_reset"}
 
 
 @dataclass

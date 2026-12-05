@@ -52,8 +52,12 @@
 
 <div class="card">
   <h2 style="margin-top:0">Security</h2>
+  <div class="spread" style="margin-bottom:14px">
+    <p class="small muted" style="margin:0;max-width:520px">Password {{ 'last set ' ~ (realtor.password_set_at|fmt('%b %-d, %Y')) if realtor.password_set_at else 'not set yet' }}. Changing it signs out your other devices.</p>
+    <a class="btn ghost" href="/account/password">Change password</a>
+  </div>
   <div class="spread">
-    <p class="small muted" style="margin:0;max-width:520px">Lost a phone or signed in on a shared computer? This signs you out everywhere, including here. You'll get back in with a new email link.</p>
+    <p class="small muted" style="margin:0;max-width:520px">Lost a phone or signed in on a shared computer? This signs you out everywhere, including here. Sign back in with your password.</p>
     <form method="post" action="/account/signout-all"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost" type="submit">Sign out of all devices</button></form>
   </div>
 </div>
