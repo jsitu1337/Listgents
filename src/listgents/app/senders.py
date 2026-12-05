@@ -97,7 +97,10 @@ class Outbox:
             msg.reply_to = msg.reply_to or realtor.email
             client = self.resend or self.postmark
             if client is self.resend and client is not None:
-                msg.from_ = self.verified_from(msg.from_, realtor.name)
+                # Mail to the agent themself (sign-in links, alerts) is from "Listgents";
+                # mail to vendors and sellers is in the agent's name.
+                to_self = (msg.to or "").strip().lower() == (realtor.email or "").strip().lower()
+                msg.from_ = self.verified_from(msg.from_, "Listgents" if to_self else f"{realtor.name} via Listgents")
         else:
             msg.from_ = msg.from_ or self._channel(db, realtor.id, "sms_number")
             client = self.twilio
@@ -123,17 +126,17 @@ class Outbox:
         return row
 
     def verified_from(self, from_: str | None, name: str) -> str:
-        """Resend only sends from a verified domain. An agent's own address (say @gmail.com)
-        becomes "Alex Rivera via Listgents <hello@listgents.com>"; replies still reach the
-        agent or the app through Reply-To."""
+        """Resend only sends from a verified domain. An agent's own address (say @gmail.com), or the
+        bare default, becomes "Alex Rivera via Listgents <hello@listgents.com>" (`name` is the display
+        name to use); replies still reach the agent or the app through Reply-To."""
         default = self.cfg.default_from_email
         if not default:
             return from_ or ""
         domain = parseaddr(default)[1].rpartition("@")[2].lower()
-        addr = parseaddr(from_ or "")[1]
+        shown, addr = parseaddr(from_ or "")
         if addr and addr.rpartition("@")[2].lower() == domain:
-            return from_
-        return formataddr((f"{name} via Listgents", parseaddr(default)[1]))
+            return from_ if shown else formataddr((name, addr))  # always show a name, never a bare address
+        return formataddr((name, parseaddr(default)[1]))
 
     def send_system(self, to: str, subject: str, body: str) -> str:
         """A message from Listgents itself, not on behalf of an agent (e.g. to the founder).

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets as _secrets
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -97,8 +98,18 @@ def reply_address(db: Session, cfg, realtor_id: str, quote_id: str | None) -> st
     """Reply-To for a vendor email, so the answer comes back tagged with its quote."""
     if not quote_id or not cfg.inbound_address:
         return None
+    return cfg.inbound_address_for(reply_tag(inbound_hash(db, realtor_id), quote_id))
+
+
+def inbound_hash(db: Session, realtor_id: str) -> str:
+    """The agent's private code in reply addresses (reply+<code>--q<quote>@...). Accounts get one the
+    first time they email a vendor, so replies always route back to the right agent."""
     ch = db.scalar(select(Channel).where(Channel.realtor_id == realtor_id, Channel.kind == "email_inbound"))
-    return cfg.inbound_address_for(reply_tag(ch.value, quote_id)) if ch else None
+    if ch is None:
+        ch = Channel(realtor_id=realtor_id, kind="email_inbound", value=_secrets.token_hex(5))
+        db.add(ch)
+        db.flush()
+    return ch.value
 
 
 def vendor_by_email(db: Session, realtor_id: str, addr: str | None) -> Vendor | None:
