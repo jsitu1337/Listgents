@@ -46,6 +46,7 @@ def save_rules(db, realtor, form) -> None:
     st.on_time_only = bool(form.get("on_time_only"))
     st.preferred_only = bool(form.get("preferred_only"))
     st.auto_send_requests = bool(form.get("auto_send_requests"))
+    st.find_vendors = bool(form.get("find_vendors"))
     caps = {}
     for trade in co.TRADES:
         if form.get(f"ask_{trade}"):

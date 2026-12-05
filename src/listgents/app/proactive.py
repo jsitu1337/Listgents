@@ -175,7 +175,7 @@ def _followups(c: Ctx) -> None:
                 continue  # the agent hasn't sent the first one yet
             nth = 2
         s = co.compute(c.db, listing, c.today)
-        facts = {"vendor_first": co._first(vendor.name), "address": listing.address, "job": task.title,
+        facts = {"vendor_first": co.hi(vendor), "address": listing.address, "job": task.title,
                  "job_lower": task.title.lower(), "scope": co.scope_text(task),
                  "asked_on": fmt(q.requested_at, "%a %b %-d"), "hoping_for": co._window(s, task), "nth": nth,
                  "original_subject": f"Quote request: {task.title} at {listing.address}"}
@@ -220,7 +220,7 @@ def _checkins(c: Ctx) -> None:
         why = f"{vendor.company or vendor.name} is booked for {task.title.lower()} tomorrow."
         if not _once(c, key, "checkin", "vendor", why, listing_id=listing.id, task_id=task.id):
             continue
-        facts = {"vendor_first": co._first(vendor.name), "address": listing.address, "job": task.title,
+        facts = {"vendor_first": co.hi(vendor), "address": listing.address, "job": task.title,
                  "job_lower": task.title.lower(), "visit_day": fmt(task.start, "%A, %b %-d"),
                  "access": listing.access_notes}
         a = _vendor_message(c, "checkin", listing, task, vendor, facts, why, c.prefs.auto_checkins)

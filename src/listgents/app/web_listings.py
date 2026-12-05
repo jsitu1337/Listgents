@@ -18,11 +18,13 @@ from listgents.app import coordinator as co
 from listgents.app.property_data import TYPES as HOME_TYPES, LookupUnavailable, PropertyLookup, summary
 from listgents.app import vendor_inbox as vi
 from listgents.app.db import (
+    VendorSuggestion,
     LISTING_STAGES, Action, Channel, CoordListing, CoordTask, Event, Nudge, Quote, Vendor, VendorMessage, log_event,
     now,
 )
 from listgents.app.ingest import ingest_postmark, ingest_twilio
 from listgents.app.seed import e164
+from listgents.app import vendor_finder as vf
 from listgents.dates import fmt
 
 STAGE_LABELS = {"pitch": "Pitch", "signed": "Signed", "prep": "In prep", "live": "Live",
@@ -191,6 +193,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             seller_phone=e164(form.get("seller_phone")), list_price=_int(form.get("list_price")),
             access_notes=(form.get("access_notes") or "").strip() or None, **_home_fields(form))
         db.commit()
+        auto_find(db, realtor, listing)
         return RedirectResponse(f"/listings/{listing.id}?created=1", status_code=303)
 
     @app.get("/listings/{listing_id}", response_class=HTMLResponse)
@@ -222,7 +225,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             "settings": settings, "rule": co.describe_rule(settings, listing), "cap": co.cap_for(settings, listing),
             "trade_caps": settings.trade_caps or {}, "trades_map": co.TRADES,
             "stages": STAGE_LABELS, "stage_list": LISTING_STAGES, "labels": ACTION_LABELS, "trades": co.TRADES,
-            "cost_states": COST_STATES, "gaps": gaps})
+            "cost_states": COST_STATES, "gaps": gaps, "finder_on": finder.enabled})
 
     @app.post("/listings/{listing_id}/pause")
     def listing_pause(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
@@ -241,6 +244,83 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         co.resume_listing(db, realtor, listing)
         db.commit()
         return back(f"/listings/{listing.id}", done="Coordinator resumed.")
+
+    finder = vf.VendorFinder(cfg)
+    app.state.vendor_finder = finder
+
+    def auto_find(db, realtor, listing) -> None:
+        """With "Find local vendors" on, look up nearby businesses for each trade with no vendor on file.
+        Best effort: a failed search just leaves the Find button on the listing page."""
+        if not finder.enabled or not co.settings_for(db, realtor.id).find_vendors:
+            return
+        for m in co.setup_gaps(db, realtor, listing)["missing"]:
+            try:
+                finder.suggest(db, realtor.id, listing, m["trade"])
+                db.commit()
+            except vf.FinderUnavailable:
+                db.rollback()
+                return
+            except Exception:  # noqa: BLE001 - never break creating a listing over a vendor search
+                db.rollback()
+                return
+
+    @app.post("/listings/{listing_id}/find-vendors")
+    def listing_find_vendors(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...),
+                             trade: str = Form(...)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        listing = own(db, CoordListing, listing_id, realtor)
+        if trade not in co.TRADES:
+            raise HTTPException(400)
+        label = co.TRADES[trade].lower()
+        try:
+            found = finder.suggest(db, realtor.id, listing, trade)
+        except vf.FinderUnavailable as e:
+            db.rollback()
+            return back(f"/listings/{listing.id}", error=str(e))
+        db.commit()
+        if not found:
+            return back(f"/listings/{listing.id}", error=f"Couldn't find a well-reviewed {label} near this home. "
+                        "Add one by hand from Vendors.")
+        return back(f"/listings/{listing.id}", done=f"Found {len(found)} {label}{'s' if len(found) != 1 else ''} "
+                    "near the home. Keep the ones you want and the coordinator will ask them for a quote.")
+
+    def own_suggestion(db, realtor, sid) -> VendorSuggestion:
+        s = db.get(VendorSuggestion, sid)
+        if not s or s.realtor_id != realtor.id:
+            raise HTTPException(404)
+        return s
+
+    @app.post("/suggestions/{sid}/keep")
+    def suggestion_keep(request: Request, sid: str, ctx=Depends(current), csrf_token: str = Form(...)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        s = own_suggestion(db, realtor, sid)
+        v = vf.keep(db, realtor.id, s)
+        drafted = 0
+        listing = db.get(CoordListing, s.listing_id)
+        if listing.stage in ("signed", "prep"):
+            for t in co.active_tasks(db, listing.id):
+                if t.trade == s.trade and t.status == "todo":
+                    try:
+                        drafted += len(co.draft_quote_requests(db, realtor, t, today_fn(), vendor_ids=[v.id], svc=svc))
+                    except co.CoordError:
+                        pass
+        db.commit()
+        how = "email" if v.email else ("text" if v.phone else "")
+        msg = f"Added {v.name} to your vendors."
+        if drafted:
+            msg += f" Drafted a quote request by {how}; it's under Needs you." if how else " Drafted a quote request."
+        return back(f"/listings/{listing.id}", done=msg)
+
+    @app.post("/suggestions/{sid}/skip")
+    def suggestion_skip(request: Request, sid: str, ctx=Depends(current), csrf_token: str = Form(...)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        s = own_suggestion(db, realtor, sid)
+        vf.skip(db, realtor.id, s)
+        db.commit()
+        return back(f"/listings/{s.listing_id}", done=f"Skipped {s.name}. It won't be suggested again.")
 
     @app.post("/listings/{listing_id}/draft-requests")
     def listing_draft_requests(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
@@ -305,6 +385,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         notes = {k[5:]: v for k, v in form.items() if k.startswith("note_") and k[5:] in co.ITEMS}
         change = co.set_checklist(db, realtor, listing, wanted, notes, today_fn(), svc=svc)
         db.commit()
+        auto_find(db, realtor, listing)
         return back(f"/listings/{listing.id}", done=change.summary())
 
     # --- costs ----------------------------------------------------------------------------
