@@ -167,8 +167,9 @@ class Stripe:
     def add_card_checkout(self, realtor: Realtor, success_url: str, cancel_url: str) -> str:
         """A Stripe page where the agent adds a card (no charge); returns its URL."""
         return self._call("POST", "/checkout/sessions", data={
+            # payment_method_types was removed for Checkout in API 2026-09-30.endive; allowed_* replaces it
             "mode": "setup", "customer": self.ensure_customer(realtor), "currency": "usd",
-            "payment_method_types[0]": "card", "client_reference_id": realtor.id,
+            "allowed_payment_method_types[0]": "card", "client_reference_id": realtor.id,
             "metadata[realtor_id]": realtor.id, "metadata[purpose]": "add_card",
             "success_url": success_url, "cancel_url": cancel_url})["url"]
 

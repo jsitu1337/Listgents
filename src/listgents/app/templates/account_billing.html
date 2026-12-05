@@ -58,6 +58,8 @@ details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{
     <form method="post" action="/account/billing/cards/add"><input type="hidden" name="csrf_token" value="{{ csrf }}">
       <button class="btn ghost" type="submit">Add payment method</button></form>
   </div>
+  {% if card_error %}<div class="err" style="margin:12px 0 0" role="alert">{{ card_error }}</div>{% endif %}
+  {% if card_msg %}<div class="notice" style="margin:12px 0 0" role="status">{{ card_msg }}</div>{% endif %}
   {% if stripe_error %}<p class="err" style="margin:12px 0 0">{{ stripe_error }}</p>
   {% elif cards %}
   <div class="cards">
