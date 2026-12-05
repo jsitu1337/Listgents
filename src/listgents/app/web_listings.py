@@ -27,6 +27,7 @@ from listgents.app.seed import e164
 from listgents.app import vendor_finder as vf
 from listgents.app import listing_context as lc
 from listgents.app import billing as bl
+from listgents.app.address_search import AddressSearch, AddressSearchUnavailable
 from listgents.dates import fmt
 
 STAGE_LABELS = {"pitch": "Pitch", "signed": "Signed", "prep": "In prep", "live": "Live",
@@ -143,6 +144,25 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
     lookup_svc = PropertyLookup(cfg)
     app.state.property_lookup = lookup_svc
 
+    addresses = AddressSearch(cfg)
+    app.state.address_search = addresses
+
+    @app.get("/listings/address/suggest")
+    def address_suggest(q: str = "", s: str = "", ctx=Depends(current)):
+        """Address suggestions while the agent types, for the New listing form."""
+        realtor, _, _ = ctx
+        try:
+            return JSONResponse({"ok": True, "suggestions": addresses.suggest(realtor.id, q, s)})
+        except AddressSearchUnavailable as e:
+            return JSONResponse({"ok": False, "message": str(e), "suggestions": []})
+
+    @app.get("/listings/address/place")
+    def address_place(id: str = "", s: str = "", ctx=Depends(current)):
+        try:
+            return JSONResponse({"ok": True, "place": addresses.place(id, s)})
+        except AddressSearchUnavailable as e:
+            return JSONResponse({"ok": False, "message": str(e)})
+
     @app.get("/listings/lookup")
     def listing_lookup(address: str = "", city: str = "", ctx=Depends(current)):
         """Home details by address, for the New listing form."""
@@ -172,7 +192,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             "defaults": co.default_items(st), "default_notes": st.default_item_notes or {},
             "error": error, "default_start": today + timedelta(days=1),
             "default_live": today + timedelta(days=co.days_to_live(st)),
-            "lookup_on": lookup_svc.enabled, "home_types": HOME_TYPES,
+            "lookup_on": lookup_svc.enabled, "home_types": HOME_TYPES, "suggest_on": addresses.enabled,
             "paid": paid, "allow": bl.allowance(db, cfg, app.state.stripe, realtor)})
 
     @app.post("/listings/new")
