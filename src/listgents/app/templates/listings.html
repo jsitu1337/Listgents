@@ -9,6 +9,7 @@
   </div>
   <a class="btn" href="/listings/new">+ New listing</a>
 </div>
+{% if done %}<div class="notice">{{ done }}</div>{% endif %}
 
 <p class="small muted" style="margin:-8px 0 14px">Auto-book: {{ rule }} <a href="/rules">Change</a></p>
 <div class="stats">

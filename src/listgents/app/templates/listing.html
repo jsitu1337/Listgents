@@ -245,4 +245,19 @@
     </div>
   </div>
 </div>
+
+<div class="card finish">
+  <div class="finish-row">
+    <div><b>{{ "This listing is complete" if l.stage == 'closed' else "Done with this listing?" }}</b>
+      <div class="small muted">{% if l.stage == 'closed' %}It's in closed listings. To work on it again, change Stage at the top.{% else %}Mark it complete once it's sold or you're finished. It moves to closed listings, unsent drafts are cleared, and its history stays.{% endif %}</div></div>
+    {% if l.stage != 'closed' %}
+    <form method="post" action="/listings/{{ l.id }}/complete" onsubmit="return confirm('Mark {{ l.address|e }} complete? The coordinator stops working on it and unsent drafts are cleared.')"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn small" type="submit">Mark complete</button></form>
+    {% endif %}
+  </div>
+  <div class="finish-row">
+    <div><b>Delete listing</b>
+      <div class="small muted">Removes this listing, its plan, quotes and messages for good. Vendors aren't told.</div></div>
+    <form method="post" action="/listings/{{ l.id }}/delete" onsubmit="return confirm('Delete {{ l.address|e }} for good? Its plan, quotes and messages are removed and this can\'t be undone.')"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost small danger" type="submit">Delete</button></form>
+  </div>
+</div>
 {% endblock %}
