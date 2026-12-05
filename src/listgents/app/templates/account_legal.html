@@ -20,7 +20,9 @@
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
     <input type="hidden" name="next" value="{{ request.query_params.get('next', '') }}">
     <p class="small" style="margin:0 0 6px">{% if realtor.terms_version %}We've updated our terms since you last accepted them ({{ realtor.terms_version }}).{% else %}You haven't accepted our terms yet.{% endif %}</p>
-    <label class="check"><input type="checkbox" name="agree" value="1" required> I agree to the Terms of Service and Privacy Policy (version {{ version }}).</label>
+    <label class="agree"><input type="checkbox" name="agree" value="1" required>
+      <span><b>I agree to the Listgents <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</b>
+        <span class="sum">Version {{ version }}.</span></span></label>
     <button class="btn" type="submit">Accept</button>
   </form>
   {% endif %}
