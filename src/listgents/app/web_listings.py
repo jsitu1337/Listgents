@@ -168,6 +168,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         cs = co.cost_summary(db, listing)
         heads = db.scalars(select(Nudge).where(Nudge.listing_id == listing.id, Nudge.audience == "realtor",
                                                Nudge.status == "open").order_by(Nudge.created_at)).all()
+        gaps = co.setup_gaps(db, realtor, listing) if listing.stage in ("signed", "prep") else None
         db.commit()
         return render(request, "listing.html", {
             "realtor": realtor, "csrf": csrf, "l": listing, "s": s, "tl": _timeline(s, today), "today": today,
@@ -175,7 +176,42 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             "settings": settings, "rule": co.describe_rule(settings, listing), "cap": co.cap_for(settings, listing),
             "trade_caps": settings.trade_caps or {}, "trades_map": co.TRADES,
             "stages": STAGE_LABELS, "stage_list": LISTING_STAGES, "labels": ACTION_LABELS, "trades": co.TRADES,
-            "cost_states": COST_STATES})
+            "cost_states": COST_STATES, "gaps": gaps})
+
+    @app.post("/listings/{listing_id}/pause")
+    def listing_pause(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        listing = own(db, CoordListing, listing_id, realtor)
+        co.pause_listing(db, realtor, listing)
+        db.commit()
+        return back(f"/listings/{listing.id}", done="Coordinator paused. Nothing goes out for this listing on its own until you resume.")
+
+    @app.post("/listings/{listing_id}/resume")
+    def listing_resume(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        listing = own(db, CoordListing, listing_id, realtor)
+        co.resume_listing(db, realtor, listing)
+        db.commit()
+        return back(f"/listings/{listing.id}", done="Coordinator resumed.")
+
+    @app.post("/listings/{listing_id}/draft-requests")
+    def listing_draft_requests(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        listing = own(db, CoordListing, listing_id, realtor)
+        drafted = 0
+        for task in co.setup_gaps(db, realtor, listing)["ready"]:
+            try:
+                drafted += len(co.draft_quote_requests(db, realtor, task, today_fn(), svc=svc))
+            except co.CoordError:
+                continue
+        db.commit()
+        if not drafted:
+            return back(f"/listings/{listing.id}", error="Nothing to ask yet: add vendors for these trades first.")
+        return back(f"/listings/{listing.id}", done=f"Drafted {drafted} quote request{'s' if drafted != 1 else ''}. "
+                    "They're under Needs you, waiting for your OK.")
 
     @app.post("/listings/{listing_id}/stage")
     def listing_stage(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...),

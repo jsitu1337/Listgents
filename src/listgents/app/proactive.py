@@ -155,7 +155,7 @@ def _followups(c: Ctx) -> None:
     for q in c.db.scalars(select(Quote).where(Quote.realtor_id == c.realtor.id, Quote.status == "requested")):
         task = c.db.get(CoordTask, q.task_id)
         listing = c.db.get(CoordListing, task.listing_id)
-        if task.status in ("booked", "done", "skipped") or listing.stage not in OPEN_STAGES:
+        if task.status in ("booked", "done", "skipped") or listing.stage not in OPEN_STAGES or listing.paused_at:
             continue
         heard = c.db.scalar(select(func.count()).select_from(VendorMessage).where(
             VendorMessage.vendor_id == q.vendor_id, VendorMessage.received_at >= q.requested_at))
@@ -209,7 +209,7 @@ def _checkins(c: Ctx) -> None:
                                                      CoordTask.status == "booked", CoordTask.start == tomorrow)):
         listing = c.db.get(CoordListing, task.listing_id)
         vendor = c.db.get(Vendor, task.vendor_id) if task.vendor_id else None
-        if vendor is None or listing.stage not in OPEN_STAGES:
+        if vendor is None or listing.stage not in OPEN_STAGES or listing.paused_at:
             continue
         confirmed = [e for e in c.db.scalars(select(Event).where(
             Event.realtor_id == c.realtor.id, Event.kind == "vendor_confirmed", Event.at >= c.now - timedelta(days=3)))
