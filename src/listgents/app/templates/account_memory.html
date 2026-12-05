@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}What Listgents learned · Listgents{% endblock %}
+{% block body %}
+{% include "_account_head.html" %}
+{% if done %}<div class="notice">{{ done }}</div>{% endif %}
+
+<div class="card mem-intro">
+  <p style="margin:0">When you mark a listing complete, Listgents looks back at it: which vendors replied and finished the work, what you added to or took off the checklist, and how you changed the messages it drafted. What it notices shows up here.</p>
+  <p class="small muted" style="margin:8px 0 0">A lesson counts as learned once {{ learned_at }} listings agree, and fades if later listings go the other way. For now this is a record only: it doesn't change what Listgents does yet. Turn off anything that's wrong, or forget it.</p>
+</div>
+
+{% if not total %}
+<div class="card empty">
+  <h3 style="margin:0 0 4px">Nothing yet</h3>
+  <p class="small muted" style="margin:0">{% if reviewed %}Listgents looked back at {{ reviewed }} finished listing{{ 's' if reviewed != 1 }} and didn't notice a pattern yet.{% else %}Lessons start after your first finished listing. Mark a listing complete, or drag it to Closed on the <a href="/listings">Listings</a> board.{% endif %}</p>
+</div>
+{% endif %}
+
+{% for kind, label in kinds.items() %}{% set rows = groups.get(kind) or [] %}{% if rows %}
+<section class="mem-group">
+  <h2>{{ label }}</h2>
+  <div class="card mem-list">
+  {% for x in rows %}
+    <div class="mem-row {{ 'off' if x.status == 'off' }}">
+      <div class="mem-main">
+        <div>{{ x.text }}</div>
+        <div class="small muted">
+          {% if x.status == 'off' %}<span class="pill">Turned off</span>
+          {% elif x.evidence >= learned_at %}<span class="pill ok">Learned</span>
+          {% else %}<span class="pill">Noticed once</span>{% endif %}
+          From {{ x.evidence }} listing{{ 's' if x.evidence != 1 }} · last seen {{ x.last_seen|ago }}
+        </div>
+      </div>
+      <div class="mem-act">
+        <form method="post" action="/account/memory/{{ x.id }}"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <input type="hidden" name="do" value="{{ 'on' if x.status == 'off' else 'off' }}">
+          <button class="btn ghost small" type="submit">{{ 'Turn on' if x.status == 'off' else 'Turn off' }}</button></form>
+        <form method="post" action="/account/memory/{{ x.id }}" onsubmit="return confirm('Forget this? Listgents may notice it again from future listings.')"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <input type="hidden" name="do" value="forget">
+          <button class="btn ghost small danger" type="submit" aria-label="Forget: {{ x.text }}">Forget</button></form>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}{% endfor %}
+
+<style>
+.mem-group h2{font-size:16px;margin:18px 0 8px}
+.mem-list{padding:4px 18px}
+.mem-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}
+.mem-row:first-child{border-top:0}
+.mem-row.off .mem-main>div:first-child{color:var(--soft);text-decoration:line-through}
+.mem-main{min-width:0}.mem-main .pill{margin-right:6px}
+.mem-act{display:flex;gap:6px;flex:none}.mem-act form{margin:0}
+@media(max-width:600px){.mem-row{flex-direction:column;align-items:flex-start}}
+</style>
+{% endblock %}

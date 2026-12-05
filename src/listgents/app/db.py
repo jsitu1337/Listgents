@@ -285,6 +285,7 @@ class CoordListing(Base):
     context_summary: Mapped[str | None] = mapped_column(Text)  # the coordinator's short read of it
     context_suggestions: Mapped[list | None] = mapped_column(JSON)  # [{id, kind, key, note, reason, status}]
     context_read_at: Mapped[datetime | None] = mapped_column(DateTime)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime)  # lessons taken from it, after it closed
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
@@ -406,11 +407,31 @@ class Action(Base):
     to_name: Mapped[str | None] = mapped_column(String(200))
     subject: Mapped[str | None] = mapped_column(Text)
     body: Mapped[str] = mapped_column(Text)
+    original_body: Mapped[str | None] = mapped_column(Text)  # what the coordinator wrote, if the agent edited it
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending|sent|dismissed|failed
     message_id: Mapped[str | None] = mapped_column(ForeignKey("messages_out.id"))
     auto: Mapped[bool] = mapped_column(Boolean, default=False)  # sent by an approval rule, not by hand
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class PlaybookLesson(Base):
+    """Something Listgents learned about how one agent works, from their finished listings."""
+
+    __tablename__ = "playbook_lessons"
+    __table_args__ = (UniqueConstraint("realtor_id", "kind", "key", name="uq_lesson_key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # vendor | checklist | writing | habit
+    key: Mapped[str] = mapped_column(String(120))  # vendor id, checklist item key, or a short slug
+    text: Mapped[str] = mapped_column(Text)  # one plain sentence the agent reads
+    evidence: Mapped[int] = mapped_column(Integer, default=1)  # how many listings back it up
+    data: Mapped[dict | None] = mapped_column(JSON)  # running numbers behind it
+    listing_ids: Mapped[list | None] = mapped_column(JSON)  # listings that taught it (each counts once)
+    source: Mapped[str] = mapped_column(String(8), default="stats")  # stats | ai
+    status: Mapped[str] = mapped_column(String(8), default="active")  # active | off (the agent turned it off)
+    first_seen: Mapped[datetime] = mapped_column(DateTime, default=now)
+    last_seen: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
 class VendorMessage(Base):
