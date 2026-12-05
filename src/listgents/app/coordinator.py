@@ -358,6 +358,10 @@ def draft_quote_requests(db: Session, realtor: Realtor, task: CoordTask, today: 
     if not vendors:
         raise CoordError(f"No {TRADES.get(task.trade, task.trade).lower()} on your vendor list yet. Add one first.")
     s = compute(db, listing, today)
+    from listgents.app.property_data import details_for_trade
+
+    about = details_for_trade(listing, task.trade)  # only what this kind of vendor needs to price it
+    home = f"About the home: {about[0].upper() + about[1:]}.\n\n" if about else ""
     actions = []
     for v in vendors:
         q = Quote(realtor_id=realtor.id, task_id=task.id, vendor_id=v.id, status="draft")
@@ -366,7 +370,7 @@ def draft_quote_requests(db: Session, realtor: Realtor, task: CoordTask, today: 
         details = f"Details: {task.notes.strip()}\n\n" if task.notes and task.notes.strip() else ""
         access = f"Access: {listing.access_notes}\n\n" if listing.access_notes else ""
         body = (f"Hi {_first(v.name)},\n\nI'm getting {listing.address} ready to list and would love a quote "
-                f"for {scope_text(task)}. We're hoping to have it done {_window(s, task)}.\n\n{details}"
+                f"for {scope_text(task)}. We're hoping to have it done {_window(s, task)}.\n\n{home}{details}"
                 f"Could you send a price and your earliest available date? {access}"
                 f"Thanks!\n\n{_sign(realtor)}")
         actions.append(_add_action(
@@ -903,7 +907,7 @@ def money(n: int | None) -> str:
 # --- editing a listing, cancelling or swapping a booking -------------------------------------------
 
 LISTING_FIELDS = ("address", "city", "seller_name", "seller_email", "seller_phone", "list_price", "beds", "baths",
-                  "sqft", "prep_start", "target_live", "access_notes")
+                  "sqft", "lot_sqft", "year_built", "property_type", "prep_start", "target_live", "access_notes")
 
 
 def update_listing(db: Session, realtor: Realtor, listing: CoordListing, changes: dict,

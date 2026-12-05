@@ -11,6 +11,7 @@ import uuid
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (
+    Float,
     JSON,
     Boolean,
     Date,
@@ -263,6 +264,14 @@ class CoordListing(Base):
     beds: Mapped[int | None] = mapped_column(Integer)
     baths: Mapped[str | None] = mapped_column(String(8))
     sqft: Mapped[int | None] = mapped_column(Integer)
+    lot_sqft: Mapped[int | None] = mapped_column(Integer)
+    year_built: Mapped[int | None] = mapped_column(Integer)
+    property_type: Mapped[str | None] = mapped_column(String(40))  # Single Family | Condo | Townhouse | ...
+    zip: Mapped[str | None] = mapped_column(String(10))
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    home_features: Mapped[dict | None] = mapped_column(JSON)  # stories, garage, pool, heating... from records
+    facts_source: Mapped[str | None] = mapped_column(String(16))  # rentcast | agent
     stage: Mapped[str] = mapped_column(String(16), default="signed", index=True)
     prep_start: Mapped[date | None] = mapped_column(Date)  # first day work can happen
     target_live: Mapped[date | None] = mapped_column(Date)  # the date promised to the seller

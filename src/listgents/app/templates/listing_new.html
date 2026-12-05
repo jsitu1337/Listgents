@@ -8,12 +8,29 @@
 {% if error %}<div class="err">{{ error }}</div>{% endif %}
 <form method="post" action="/listings/new">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
-  <div class="card">
+  <div class="card prop">
     <h3>The property</h3>
     <div class="grid2">
-      <div><label for="address">Street address</label><input id="address" name="address" required placeholder="1418 Pacific Ave"></div>
-      <div><label for="city">City</label><input id="city" name="city" placeholder="Alameda"></div>
+      <div><label for="address">Street address</label><input id="address" name="address" required placeholder="1418 Pacific Ave" autocomplete="street-address"></div>
+      <div><label for="city">City</label><input id="city" name="city" placeholder="Alameda" autocomplete="address-level2"></div>
     </div>
+    {% if lookup_on %}
+    <div class="lookup-row">
+      <button type="button" class="btn ghost small" id="lookup">Look up home details</button>
+      <span class="small muted" id="lookup-msg" aria-live="polite">Fills in size, rooms and year built from county records once you add the address and city.</span>
+    </div>
+    {% endif %}
+    <div class="facts" id="facts">
+      <div><label for="beds">Beds</label><input id="beds" name="beds" inputmode="numeric"></div>
+      <div><label for="baths">Baths</label><input id="baths" name="baths" inputmode="decimal"></div>
+      <div><label for="sqft">Square feet</label><input id="sqft" name="sqft" inputmode="numeric"></div>
+      <div><label for="lot_sqft">Lot (sq ft)</label><input id="lot_sqft" name="lot_sqft" inputmode="numeric"></div>
+      <div><label for="year_built">Year built</label><input id="year_built" name="year_built" inputmode="numeric"></div>
+      <div><label for="property_type">Type</label><select id="property_type" name="property_type"><option value=""></option>{% for t in home_types %}<option>{{ t }}</option>{% endfor %}</select></div>
+    </div>
+    <input type="hidden" name="zip" id="zip"><input type="hidden" name="latitude" id="latitude"><input type="hidden" name="longitude" id="longitude">
+    <input type="hidden" name="home_features" id="home_features"><input type="hidden" name="facts_source" id="facts_source">
+    <p class="small muted" id="facts-note" style="margin:8px 0 0">These go into every vendor request so painters, cleaners and stagers can price it right.</p>
     <div class="grid2">
       <div><label for="list_price">List price</label><input id="list_price" name="list_price" inputmode="numeric" placeholder="$1,349,000"></div>
       <div><label for="access_notes">Access</label><input id="access_notes" name="access_notes" placeholder="Lockbox on side gate, dog at home"></div>
@@ -39,4 +56,52 @@
   {% with tasks=None %}{% include "_checklist.html" %}{% endwith %}
   <div class="row"><button class="btn">Build the plan</button><span class="small muted">Quote requests follow your <a href="/rules">approval rules</a>.</span></div>
 </form>
+<style>
+.lookup-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 2px}
+.facts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0 10px}
+@media(max-width:760px){.facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.facts input.found,.facts select.found{border-color:var(--accent);background:var(--accentbg)}
+#lookup-msg.ok{color:var(--accent);font-weight:600}
+</style>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const btn = $('lookup'), msg = $('lookup-msg');
+  const fields = ['beds','baths','sqft','lot_sqft','year_built','property_type'];
+  let lastQuery = '';
+  async function lookup(auto){
+    if (!btn) return;
+    const address = $('address').value.trim(), city = $('city').value.trim();
+    if (address.length < 5 || !city) { if (!auto) msg.textContent = 'Add the street address and city first.'; return; }
+    const q = address + '|' + city;
+    if (auto && q === lastQuery) return;
+    lastQuery = q;
+    btn.disabled = true; msg.className = 'small muted'; msg.textContent = 'Looking up county records...';
+    try {
+      const r = await fetch('/listings/lookup?' + new URLSearchParams({address, city}), {headers:{'Accept':'application/json'}});
+      const d = await r.json();
+      if (!d.ok) { msg.textContent = d.message; return; }
+      const f = d.facts;
+      for (const k of fields) {
+        const el = $(k);
+        if (f[k] != null && f[k] !== '' && !el.value) { el.value = f[k]; el.classList.add('found'); }
+      }
+      if (f.zip) $('zip').value = f.zip;
+      if (f.latitude != null) $('latitude').value = f.latitude;
+      if (f.longitude != null) $('longitude').value = f.longitude;
+      $('home_features').value = f.features ? JSON.stringify(f.features) : '';
+      $('facts_source').value = 'rentcast';
+      msg.className = 'small ok';
+      msg.textContent = 'Found: ' + (d.summary || 'details filled in') + '. From county records, so check and fix anything that changed.';
+    } catch (e) {
+      msg.textContent = "Couldn't look that up right now. Enter the details by hand.";
+    } finally { btn.disabled = false; }
+  }
+  if (btn) {
+    btn.addEventListener('click', () => lookup(false));
+    $('city').addEventListener('change', () => lookup(true));
+    for (const k of fields) $(k).addEventListener('input', e => e.target.classList.remove('found'));
+  }
+}
+</script>
 {% endblock %}
