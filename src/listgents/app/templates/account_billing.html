@@ -14,10 +14,19 @@
 .cbrand-visa{background:#1a1f71;color:#fff;border-color:#1a1f71;font-style:italic}
 .cbrand-mastercard{background:#252525;color:#fff;border-color:#252525}
 .cbrand-amex{background:#2e77bc;color:#fff;border-color:#2e77bc}
-.card-dlg{width:min(520px,calc(100% - 24px));max-height:calc(100vh - 32px);border:1px solid var(--line);border-radius:14px;padding:18px 20px;background:var(--card);color:var(--ink)}
+.card-dlg{width:min(460px,calc(100% - 24px));max-height:calc(100vh - 32px);border:1px solid var(--line);border-radius:16px;padding:22px 22px 18px;background:var(--card);color:var(--ink)}
 .card-dlg::backdrop{background:rgba(0,0,0,.45)}
-.card-frame{min-height:320px}.card-frame:empty{min-height:0}
-#card-dlg-err,.err{overflow-wrap:anywhere}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.dlg-head h2{margin:0;font-size:21px;line-height:1.2}
+.dlg-x{background:none;border:0;font-size:28px;line-height:1;color:var(--soft);cursor:pointer;padding:0 4px}
+.dlg-x:hover{color:var(--ink)}
+.pe{min-height:150px}
+.dlg-check{margin:18px 0 0;font-size:15px}
+.dlg-note{font-size:13.5px;color:var(--soft);margin:12px 0 0;line-height:1.5}
+.dlg-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.dlg-foot .btn[disabled]{opacity:.45;cursor:not-allowed}
+#card-err,.err{overflow-wrap:anywhere}
+#card-err{margin:12px 0 0}
 .cardhead>div{flex:1 1 300px;min-width:0}.cardhead form{margin:0}
 .cinfo{flex:1;min-width:0}.dots{letter-spacing:.04em}
 .cact{display:flex;gap:6px;flex:none}.cact form{margin:0}
@@ -88,51 +97,90 @@ details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{
 
 {% if stripe_pk %}
 <dialog id="card-dlg" class="card-dlg" aria-labelledby="card-dlg-title">
-  <div class="spread" style="align-items:center;gap:10px;margin-bottom:10px">
-    <h2 id="card-dlg-title" style="margin:0;font-size:19px">Add a payment method</h2>
-    <button class="btn ghost small" type="button" id="card-dlg-close" aria-label="Close">Close</button>
-  </div>
-  <p class="small muted" style="margin:0 0 12px">No charge now. Your card is saved with Stripe and becomes your default for future listings.</p>
-  <div id="card-frame" class="card-frame"><p class="small muted" id="card-loading">Loading the secure card form…</p></div>
-  <div class="err" id="card-dlg-err" role="alert" hidden></div>
+  <form id="card-form" method="dialog" novalidate>
+    <div class="dlg-head">
+      <h2 id="card-dlg-title">Add payment method</h2>
+      <button class="dlg-x" type="button" id="card-cancel-x" aria-label="Close">&times;</button>
+    </div>
+    <div id="pe" class="pe"><p class="small muted" id="pe-loading">Loading the secure card form…</p></div>
+    <label class="check dlg-check"><input type="checkbox" id="card-default" {{ 'checked' if not cards }}> Set as default payment method</label>
+    <p class="dlg-note">Your default card is the one used first when you pay for a listing. Listgents only charges a card when you buy a listing; nothing is charged now. If your default is declined, you can pay with another saved card.</p>
+    <div class="err" id="card-err" role="alert" hidden></div>
+    <div class="dlg-foot">
+      <button class="btn ghost" type="button" id="card-cancel">Cancel</button>
+      <button class="btn" type="submit" id="card-add" disabled>Add</button>
+    </div>
+  </form>
 </dialog>
 <script src="https://js.stripe.com/v3/"></script>
 <script>
 {
   const pk = {{ stripe_pk|tojson }}, csrf = {{ csrf|tojson }};
-  const form = document.getElementById('add-card-form'), dlg = document.getElementById('card-dlg');
-  const frame = document.getElementById('card-frame'), err = document.getElementById('card-dlg-err');
-  let checkout = null, busy = false;
+  const me = {name: {{ realtor.name|tojson }}, email: {{ realtor.email|tojson }}};
+  const open = document.getElementById('add-card-form'), dlg = document.getElementById('card-dlg');
+  const form = document.getElementById('card-form'), mount = document.getElementById('pe');
+  const add = document.getElementById('card-add'), err = document.getElementById('card-err');
+  const dflt = document.getElementById('card-default');
+  let stripe = null, elements = null, el = null, complete = false, busy = false;
   const post = (url, data) => fetch(url, {method: 'POST', body: new URLSearchParams({csrf_token: csrf, ...data}),
                                           headers: {'Accept': 'application/json'}}).then(r => r.json());
-  const fail = msg => { err.textContent = msg; err.hidden = false; frame.innerHTML = ''; };
-  const teardown = () => { if (checkout) { try { checkout.destroy(); } catch (e) {} checkout = null; }
-                           frame.innerHTML = '<p class="small muted">Loading the secure card form…</p>'; busy = false; };
-  document.getElementById('card-dlg-close').addEventListener('click', () => dlg.close());
-  dlg.addEventListener('close', teardown);
-  form.addEventListener('submit', async e => {
+  const fail = msg => { err.textContent = msg; err.hidden = false; busy = false; add.disabled = !complete; add.textContent = 'Add'; };
+  const css = n => getComputedStyle(document.body).getPropertyValue(n).trim();
+  const appearance = () => ({
+    theme: 'flat',
+    variables: {colorPrimary: css('--accent') || '#1f5a43', colorBackground: css('--sunk') || '#f3f1ec',
+                colorText: css('--ink') || '#17201c', colorTextSecondary: css('--soft') || '#6b716d',
+                colorDanger: '#b42318', fontFamily: getComputedStyle(document.body).fontFamily,
+                borderRadius: '10px', fontSizeBase: '15px', spacingUnit: '4px'},
+    rules: {'.Label': {fontWeight: '600', marginBottom: '6px'},
+            '.Input': {border: '1px solid ' + (css('--line') || '#e3dfd6'), padding: '12px'},
+            '.Input:focus': {borderColor: css('--accent') || '#1f5a43', boxShadow: 'none'},
+            '.Tab': {border: '1px solid ' + (css('--line') || '#e3dfd6'), padding: '12px'},
+            '.Tab--selected': {borderColor: css('--accent') || '#1f5a43', boxShadow: '0 0 0 1px ' + (css('--accent') || '#1f5a43')}},
+  });
+  const close = () => { if (dlg.open) dlg.close(); };
+  document.getElementById('card-cancel').addEventListener('click', close);
+  document.getElementById('card-cancel-x').addEventListener('click', close);
+  dlg.addEventListener('close', () => {
+    if (el) { try { el.destroy(); } catch (x) {} el = null; }
+    mount.innerHTML = '<p class="small muted">Loading the secure card form…</p>';
+    complete = false; busy = false; add.disabled = true; add.textContent = 'Add'; err.hidden = true;
+  });
+  open.addEventListener('submit', async e => {
     if (typeof Stripe === 'undefined') return;  // Stripe.js blocked: fall back to Stripe's own page
     e.preventDefault();
-    if (busy) return;
-    busy = true; err.hidden = true; dlg.showModal();
+    err.hidden = true; dlg.showModal();
     try {
-      const s = await post('/account/billing/cards/popup', {});
-      if (!s.ok) { fail(s.message || "Couldn't open the card form."); busy = false; return; }
-      const stripe = Stripe(pk);
-      const make = stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout;
-      checkout = await make.call(stripe, {
-        fetchClientSecret: async () => s.client_secret,
-        onComplete: async () => {
-          const r = await post('/account/billing/cards/popup/done', {session_id: s.session_id});
-          if (r.ok) { location.href = r.go; } else { fail(r.message || "Stripe didn't confirm the card."); }
-        },
+      const s = await post('/account/billing/cards/setup', {});
+      if (!s.ok) { mount.innerHTML = ''; return fail(s.message || "Couldn't open the card form."); }
+      stripe = stripe || Stripe(pk);
+      elements = stripe.elements({clientSecret: s.client_secret, appearance: appearance()});
+      el = elements.create('payment', {
+        layout: {type: 'tabs', defaultCollapsed: false},
+        fields: {billingDetails: {address: 'if_required'}},  // ZIP only when the card needs it
+        wallets: {link: 'never'},
+        terms: {card: 'never'},
       });
-      frame.innerHTML = '';
-      checkout.mount('#card-frame');
-    } catch (x) {
-      fail("Couldn't load the card form. Check your connection and try again.");
-      busy = false;
-    }
+      el.on('change', ev => { complete = ev.complete; if (!busy) add.disabled = !complete; });
+      el.on('loaderror', ev => fail((ev.error && ev.error.message) || "Couldn't load the card form."));
+      mount.innerHTML = '';
+      el.mount('#pe');
+      form.dataset.returnUrl = s.return_url;
+    } catch (x) { mount.innerHTML = ''; fail("Couldn't load the card form. Check your connection and try again."); }
+  });
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!el || !complete || busy) return;
+    busy = true; add.disabled = true; add.textContent = 'Adding…'; err.hidden = true;
+    const make_default = dflt.checked ? '1' : '';
+    const {error, setupIntent} = await stripe.confirmSetup({
+      elements, redirect: 'if_required',
+      confirmParams: {return_url: form.dataset.returnUrl + '?make_default=' + make_default,
+                      payment_method_data: {billing_details: {name: me.name, email: me.email}}},
+    });
+    if (error) return fail(error.message || "Stripe couldn't save that card.");
+    const r = await post('/account/billing/cards/setup/done', {setup_intent: setupIntent.id, make_default});
+    if (r.ok) { location.href = r.go; } else { fail(r.message || "Stripe didn't confirm the card."); }
   });
 }
 </script>
