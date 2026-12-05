@@ -195,3 +195,27 @@ def test_pilot_request_emails_the_founder_once(tmp_path):
     notes = [m for m in fake.sent if m["to"] == ["jason@listgents.com"]]
     assert len(notes) == 1 and "Pat Agent" in notes[0]["subject"] and "Bayside" in notes[0]["text"]
     assert notes[0]["from"] == "Listgents <hello@listgents.com>"
+
+
+def test_new_account_gets_a_reply_code_so_vendor_emails_route_back(tmp_path):
+    """Accounts created outside the demo seed had no email_inbound code, so vendor replies went to the
+    agent's own inbox instead of Listgents."""
+    from listgents.app.db import Channel
+    app, c, fake = make(tmp_path)
+    v_email, v_id, q_id = _vendor_and_quote(app)
+    with app.state.db.session() as s:
+        alex = s.scalar(select(Realtor).where(Realtor.email == "alex@example.com"))
+        for ch in s.scalars(select(Channel).where(Channel.realtor_id == alex.id, Channel.kind == "email_inbound")):
+            s.delete(ch)
+        s.commit()
+        addr = vi.reply_address(s, app.state.cfg, alex.id, q_id)
+        s.commit()
+        code = s.scalar(select(Channel.value).where(Channel.realtor_id == alex.id, Channel.kind == "email_inbound"))
+        assert code and addr == f"reply+{code}--q{q_id[:10]}@in.listgents.com"
+        assert vi.reply_address(s, app.state.cfg, alex.id, q_id) == addr  # stable
+    # and a vendor reply to that address lands on Alex's account
+    fake.received["em_in_new"] = {"id": "em_in_new", "to": [addr], "from": v_email, "subject": "Re: quote",
+                                  "text": "$700, Friday works", "headers": {}, "reply_to": [],
+                                  "message_id": "<new@vendor>", "created_at": "2026-12-05T01:00:00Z"}
+    raw, h = signed({"type": "email.received", "data": {"email_id": "em_in_new"}})
+    assert c.post("/webhooks/resend", content=raw, headers=h).json()["status"] == "vendor_reply"
