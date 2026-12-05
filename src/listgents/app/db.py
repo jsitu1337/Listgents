@@ -301,6 +301,7 @@ class Vendor(Base):
     preferred: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[str | None] = mapped_column(Text)
     service_areas: Mapped[list | None] = mapped_column(JSON)  # cities (or ZIPs) they work in; empty = anywhere
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime)  # taken off the bench; history kept
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 

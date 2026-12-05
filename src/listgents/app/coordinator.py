@@ -394,7 +394,8 @@ def draft_quote_requests(db: Session, realtor: Realtor, task: CoordTask, today: 
     listing = db.get(CoordListing, task.listing_id)
     already = {q.vendor_id for q in db.scalars(select(Quote).where(Quote.task_id == task.id,
                                                                    Quote.status != "withdrawn"))}
-    stmt = select(Vendor).where(Vendor.realtor_id == realtor.id, Vendor.trade == task.trade)
+    stmt = select(Vendor).where(Vendor.realtor_id == realtor.id, Vendor.trade == task.trade,
+                                Vendor.removed_at.is_(None))
     vendors = [v for v in db.scalars(stmt).all() if v.id not in already]
     if vendor_ids is not None:
         vendors = [v for v in vendors if v.id in vendor_ids]  # picked by hand: asked even outside their area
@@ -1148,7 +1149,8 @@ def resume_listing(db: Session, realtor: Realtor, listing: CoordListing) -> None
 def setup_gaps(db: Session, realtor: Realtor, listing: CoordListing) -> dict:
     """What's stopping the coordinator from asking for quotes: trades with no vendor on file, and vendor
     tasks that could be asked now but haven't been."""
-    all_vendors = db.scalars(select(Vendor).where(Vendor.realtor_id == realtor.id)).all()
+    all_vendors = db.scalars(select(Vendor).where(Vendor.realtor_id == realtor.id,
+                                                  Vendor.removed_at.is_(None))).all()
     vendor_trades = {v.trade for v in all_vendors if serves(v, listing)}
     away = {}
     for v in all_vendors:

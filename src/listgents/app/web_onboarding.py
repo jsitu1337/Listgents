@@ -113,7 +113,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg) -> None:
             data.update(email_from=ch.value if ch else "", tones=TONES,
                         disclosures={k: v.format(first=realtor.name.split()[0]) for k, v in DISCLOSURES.items()})
         elif step == "vendors":
-            vendors = db.scalars(select(Vendor).where(Vendor.realtor_id == realtor.id)
+            vendors = db.scalars(select(Vendor).where(Vendor.realtor_id == realtor.id, Vendor.removed_at.is_(None))
                                  .order_by(Vendor.trade, Vendor.preferred.desc(), Vendor.name)).all()
             by_trade: dict[str, list] = {}
             for v in vendors:
