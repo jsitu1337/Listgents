@@ -5,13 +5,13 @@
   <div>
     <p class="eyebrow">Listing coordination</p>
     <h1 style="margin-bottom:4px">Your listings</h1>
-    <p class="muted" style="margin:0 0 18px">Every prep task, vendor and date, from signed to live. You approve what goes out.</p>
+    <p class="muted" style="margin:0 0 18px">Every listing by status, from signed to sold. You approve what goes out.</p>
   </div>
   <a class="btn" href="/listings/new">+ New listing</a>
 </div>
 {% if done %}<div class="notice">{{ done }}</div>{% endif %}
 
-<p class="small muted" style="margin:-8px 0 14px">Auto-book: {{ rule }} <a href="/rules">Change</a></p>
+<p class="small muted autobook">Auto-book: {{ rule }} <a href="/rules">Change</a></p>
 <div class="stats">
   <div class="stat"><span>In prep</span><b>{{ stats.in_prep }}</b></div>
   <div class="stat {{ 'bad' if stats.at_risk }}"><span>At risk of slipping</span><b>{{ stats.at_risk }}</b></div>
@@ -19,42 +19,110 @@
   <div class="stat"><span>Live</span><b>{{ stats.live }}</b></div>
 </div>
 
-<div class="lgrid">
-{% for i in items %}
+{% macro card(i) %}
 {% set l, s = i.l, i.s %}
-<a class="card lcard item" href="/listings/{{ l.id }}">
+<a class="card lcard item bcard" href="/listings/{{ l.id }}" draggable="true" data-id="{{ l.id }}" data-col="{{ col_of(l.stage) }}" data-addr="{{ l.address }}">
   {% if l.stage in ('signed','prep') and s.health == 'late' %}
   <div class="band late">Go-live {{ s.projected_live|fmt('%b %-d') }} · {{ -s.reserve_days }} day{{ 's' if -s.reserve_days != 1 }} late</div>
   {% elif l.stage in ('signed','prep') and s.health == 'tight' %}
   <div class="band warn">Go-live {{ s.projected_live|fmt('%b %-d') }} · {{ s.reserve_days }} reserve day{{ 's' if s.reserve_days != 1 }} left</div>
   {% elif l.stage in ('signed','prep') and s.projected_live %}
   <div class="band ok">Go-live {{ s.projected_live|fmt('%b %-d') }} · {{ s.reserve_days }} reserve days</div>
-  {% else %}
-  <div class="band">{{ stages.get(l.stage, l.stage) }}{% if l.stage == 'live' and s.projected_live %} since {{ s.projected_live|fmt('%b %-d') }}{% endif %}</div>
   {% endif %}
   <div class="lbody">
-    <div class="spread" style="align-items:flex-start">
-      <div>
+    <div class="spread" style="align-items:flex-start;gap:8px">
+      <div style="min-width:0">
         <div class="addr">{{ l.address }}</div>
         <div class="small muted">{{ l.city or "" }}{% if l.list_price %} · ${{ "{:,}".format(l.list_price) }}{% endif %}{% if l.seller_name %} · {{ l.seller_name }}{% endif %}</div>
       </div>
-      <span class="row" style="gap:6px;flex:none">{% if l.paused_at %}<span class="pill warn">Paused</span>{% endif %}<span class="pill">{{ stages.get(l.stage, l.stage) }}</span></span>
+      <span class="row" style="gap:6px;flex:none">{% if l.paused_at %}<span class="pill warn">Paused</span>{% endif %}{% if l.stage not in ('prep','live','closed') %}<span class="pill">{{ stages.get(l.stage, l.stage) }}</span>{% endif %}</span>
     </div>
-    <div class="row small" style="margin:12px 0 6px;justify-content:space-between">
+    {% if l.stage != 'closed' %}
+    <div class="row small" style="margin:10px 0 6px;justify-content:space-between">
       <span class="muted">{{ s.done }} of {{ s.total }} tasks done</span>
       {% if l.target_live %}<span class="muted">Promised {{ l.target_live|fmt('%b %-d') }}</span>{% endif %}
     </div>
     <div class="bar"><i style="width:{{ s.progress }}%"></i></div>
-    {% if i.c.rows %}<div class="small muted" style="margin-top:8px">Prep spend: <b style="color:var(--ink)">${{ "{:,}".format(i.c.committed) }}</b> {{ "total" if i.c.complete else "committed" }}{% if i.c.open_low %} · ${{ "{:,}".format(i.c.open_low) }}+ in quotes{% endif %}</div>{% endif %}
+    {% endif %}
+    {% if i.c.rows %}<div class="small muted" style="margin-top:8px">Prep spend: <b style="color:var(--ink)">${{ "{:,}".format(i.c.committed) }}</b>{% if l.stage != 'closed' %} {{ "total" if i.c.complete else "committed" }}{% if i.c.open_low %} · ${{ "{:,}".format(i.c.open_low) }}+ in quotes{% endif %}{% endif %}</div>{% endif %}
+    {% if l.stage in ('pitch','signed','prep') %}
     <div class="next small">
-      {% if i.next and l.stage != 'live' %}<span class="muted">Next:</span> {{ i.next.task.title }} <span class="muted">· {{ i.next.start|fmt('%a %b %-d') }}</span>{% else %}<span class="muted">Nothing left to coordinate.</span>{% endif %}
+      {% if i.next %}<span class="muted">Next:</span> {{ i.next.task.title }} <span class="muted">· {{ i.next.start|fmt('%a %b %-d') }}</span>{% else %}<span class="muted">Nothing left to coordinate.</span>{% endif %}
       {% if i.pending %}<span class="count" title="Messages waiting for you" style="margin-left:auto">{{ i.pending }}</span>{% endif %}
     </div>
+    {% elif i.pending %}<div class="next small"><span class="muted">Waiting for you</span><span class="count" style="margin-left:auto">{{ i.pending }}</span></div>{% endif %}
   </div>
 </a>
-{% else %}
+{% endmacro %}
+
+{% if not items %}
 <div class="card muted">No listings yet. <a href="/listings/new">Add your first one</a> and the coordinator will lay out the prep plan.</div>
-{% endfor %}
+{% else %}
+<div class="board" data-csrf="{{ csrf }}">
+  {% for key, meta in [('draft', ('Draft', 'Signed and in prep')), ('live', ('Live', 'On the market or in escrow')), ('closed', ('Closed', 'Sold or finished'))] %}
+  <section class="bcol" data-col="{{ key }}" aria-label="{{ meta[0] }} listings">
+    <header class="bhead"><span class="bdot {{ key }}"></span><b>{{ meta[0] }}</b><span class="bcount">{{ closed_total if key == 'closed' else columns[key]|length }}</span><span class="small muted bsub">{{ meta[1] }}</span></header>
+    <div class="bcards">
+      {% for i in columns[key] %}{{ card(i) }}{% endfor %}
+      <div class="bempty small muted" {{ 'hidden' if columns[key] }}>{% if key == 'draft' %}Nothing in prep. <a href="/listings/new">Add a listing</a>{% elif key == 'live' %}Drag a listing here when it goes on the market.{% else %}Drag a listing here when it's sold or done.{% endif %}</div>
+    </div>
+    {% if key == 'closed' and closed_total > columns.closed|length %}<a class="small bmore" href="/listings?view=all">Show all {{ closed_total }} closed</a>{% elif key == 'closed' and view == 'all' and closed_total > 8 %}<a class="small bmore" href="/listings">Show fewer</a>{% endif %}
+  </section>
+  {% endfor %}
 </div>
-<p class="small muted" style="margin-top:18px">{% if view == 'all' %}<a href="/listings">Hide closed</a>{% else %}<a href="/listings?view=all">Show closed listings</a>{% endif %}</p>
+<p class="small muted" style="margin-top:10px">Drag a card to another column to change its status (on a phone, use Stage on the listing). Moving one to Closed stops the coordinator and clears unsent drafts.</p>
+{% endif %}
+
+<style>
+.autobook{margin:-8px 0 14px}@media(max-width:600px){.autobook{margin-top:10px}}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start;margin-top:6px}
+.bcol{background:var(--sunk);border-radius:14px;padding:10px;min-height:160px;transition:background .15s,box-shadow .15s}
+.bcol.over{box-shadow:inset 0 0 0 2px var(--accent);background:var(--accentbg)}
+.bhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 4px 10px}
+.bsub{flex-basis:100%;margin-left:18px;margin-top:-4px}
+.bdot{width:10px;height:10px;border-radius:50%;background:var(--soft)}
+.bdot.draft{background:var(--warn)}.bdot.live{background:var(--accent)}.bdot.closed{background:var(--soft)}
+.bcount{font-size:12px;font-weight:600;color:var(--soft);background:var(--card);border-radius:999px;padding:1px 8px}
+.bcards{display:flex;flex-direction:column;gap:10px}
+.bcard{margin:0;cursor:grab}.bcard.dragging{opacity:.45}
+.bcard .addr{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bcol[data-col=closed] .bcard{opacity:.85}
+.bempty{border:1px dashed var(--line);border-radius:10px;padding:14px;text-align:center}
+.bmore{display:block;text-align:center;margin-top:10px}
+@media(max-width:900px){.board{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script>
+{
+  const board = document.querySelector('.board');
+  if (board) {
+    const csrf = board.dataset.csrf;
+    let dragged = null;
+    board.addEventListener('dragstart', e => {
+      const c = e.target.closest('.bcard'); if (!c) return;
+      dragged = c; c.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.dataset.id);
+    });
+    board.addEventListener('dragend', () => {
+      if (dragged) dragged.classList.remove('dragging');
+      dragged = null; board.querySelectorAll('.bcol.over').forEach(x => x.classList.remove('over'));
+    });
+    board.querySelectorAll('.bcol').forEach(col => {
+      col.addEventListener('dragover', e => { if (dragged && dragged.dataset.col !== col.dataset.col) { e.preventDefault(); col.classList.add('over'); } });
+      col.addEventListener('dragleave', e => { if (!col.contains(e.relatedTarget)) col.classList.remove('over'); });
+      col.addEventListener('drop', async e => {
+        e.preventDefault(); col.classList.remove('over');
+        const c = dragged; if (!c || c.dataset.col === col.dataset.col) return;
+        const to = col.dataset.col;
+        if (to === 'closed' && !confirm('Move ' + c.dataset.addr + ' to Closed? The coordinator stops working on it and unsent drafts are cleared.')) return;
+        const body = new URLSearchParams({csrf_token: csrf, to});
+        try {
+          const r = await fetch('/listings/' + c.dataset.id + '/move', {method: 'POST', body, headers: {'Accept': 'application/json'}});
+          if (!r.ok) throw new Error();
+          location.reload();
+        } catch (err) { alert("Couldn't move that listing. Try again."); }
+      });
+    });
+  }
+}
+</script>
 {% endblock %}
