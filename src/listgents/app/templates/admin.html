@@ -13,6 +13,9 @@
 .pill.Invite.expired,.pill.expired{background:#fbefe3;color:#8a4b12}.pill.Not{background:#efefec;color:#55605a}
 .adm .muted{color:var(--soft)}
 .adm form.inline{display:inline}
+.pill.Deactivated{background:#f6e4e2;color:#8a2a1f}
+.adm .acct-act{white-space:nowrap}.adm .acct-act form+form{margin-left:6px}
+.btn.danger{color:#a3362a;border-color:#e6c4bf}
 @media(max-width:600px){.adm .hide-sm{display:none}}
 </style>
 <p class="eyebrow">Admin</p>
@@ -57,10 +60,19 @@
           <td><b>{{ a.name }}</b>{% if row.demo %} <span class="small muted">(demo)</span>{% endif %}<br><span class="small muted">{{ a.email }}{% if a.brokerage %} · {{ a.brokerage }}{% endif %}</span></td>
           <td><span class="pill {{ row.status.split()[0] }} {{ 'expired' if 'expired' in row.status }}">{{ row.status }}</span>{% if row.when %}<br><span class="small muted">{{ row.when|fmt('%b %-d') }}</span>{% endif %}</td>
           <td class="hide-sm">{{ row.listings }}</td>
-          <td style="text-align:right">
+          <td style="text-align:right" class="acct-act">
+            {% if a.deactivated_at %}
+            <form class="inline" method="post" action="/admin/agents/{{ a.id }}/reactivate"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+              <button class="btn ghost small" type="submit">Reactivate</button></form>
+            {% else %}
             {% if not row.demo %}
             <form class="inline" method="post" action="/admin/agents/{{ a.id }}/invite"><input type="hidden" name="csrf_token" value="{{ csrf }}">
               <button class="btn ghost small" type="submit">{{ 'Send reset link' if a.password_hash else ('Resend invite' if a.invited_at else 'Send invite') }}</button></form>
+            {% endif %}
+            {% if not row.me %}
+            <form class="inline" method="post" action="/admin/agents/{{ a.id }}/deactivate" onsubmit="return confirm('Deactivate {{ a.name|e }}? They are signed out right away and can\'t sign in. Nothing is sent for their listings. Their data stays, and you can reactivate them any time.')"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+              <button class="btn ghost small danger" type="submit">Deactivate</button></form>
+            {% endif %}
             {% endif %}
           </td>
         </tr>

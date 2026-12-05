@@ -158,6 +158,8 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         realtor = db.get(Realtor, data["rid"]) if data else None
         if realtor is not None and data.get("e", 0) != (realtor.session_epoch or 0):
             realtor = None  # signed out everywhere since this cookie was made
+        if realtor is not None and realtor.deactivated_at:
+            realtor = None
         if realtor is None:
             nxt = quote(str(request.url.path))
             raise HTTPException(status_code=303, headers={"Location": f"/login?next={nxt}"})
@@ -329,6 +331,9 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
             db.commit()
             return render(request, "login.html", {"next": next, "email": email, "demo": [], "error":
                           "That email and password don't match an approved Listgents account."}, status_code=401)
+        if realtor.deactivated_at:
+            return render(request, "login.html", {"next": next, "email": email, "demo": [], "error":
+                          f"This account is turned off. Questions? Email {cfg.support_email}."}, status_code=403)
         log_event(db, "login_ok", f"realtor:{realtor.id}", realtor.id, None)
         db.commit()
         return start_session(realtor, next)
@@ -346,7 +351,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
     def forgot_submit(request: Request, email: str = Form(...), db=Depends(get_db)):
         addr = email.strip().lower()
         realtor = db.scalar(select(Realtor).where(func.lower(Realtor.email) == addr))
-        if realtor is not None and pw.may_send_reset(db, addr):
+        if realtor is not None and not realtor.deactivated_at and pw.may_send_reset(db, addr):
             send_set_password(db, realtor, invite=False)
         # Same answer either way, so this page can't be used to find out who has an account.
         return render(request, "forgot.html", {"email": email, "sent": True})
@@ -354,6 +359,8 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
     @app.get("/set-password", response_class=HTMLResponse)
     def set_password_page(request: Request, token: str = "", db=Depends(get_db)):
         realtor = pw.realtor_for_token(db, cfg.app_secret, token)
+        if realtor is not None and realtor.deactivated_at:
+            realtor = None
         return render(request, "set_password.html", {"token": token, "who": realtor, "error": None,
                                                       "min": pw.MIN_LENGTH},
                       status_code=200 if realtor else 410)
@@ -362,6 +369,8 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
     def set_password_submit(request: Request, token: str = Form(...), password: str = Form(...),
                             confirm: str = Form(...), db=Depends(get_db)):
         realtor = pw.realtor_for_token(db, cfg.app_secret, token)
+        if realtor is not None and realtor.deactivated_at:
+            realtor = None
         if realtor is None:
             return render(request, "set_password.html", {"token": token, "who": None, "error": None,
                                                          "min": pw.MIN_LENGTH}, status_code=410)

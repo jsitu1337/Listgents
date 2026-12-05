@@ -384,7 +384,7 @@ def sweep(db: Session, svc, at: datetime | None = None, realtor_id: str | None =
         stmt = stmt.where(Realtor.id == realtor_id)
     for realtor in db.scalars(stmt).all():
         report.realtors += 1
-        if realtor.deletion_requested_at:
+        if realtor.deletion_requested_at or realtor.deactivated_at:
             continue  # account is closing: no more messages go out for it
         local = at.astimezone(tz_for(svc.cfg, realtor))
         c = Ctx(db, svc, realtor, Prefs.of(co.settings_for(db, realtor.id)), local, now_utc, report)

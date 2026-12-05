@@ -35,7 +35,9 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg) -> None:
         listings = dict(db.execute(select(CoordListing.realtor_id, func.count()).group_by(CoordListing.realtor_id)).all())
         rows = []
         for a in agents:
-            if a.password_hash:
+            if a.deactivated_at:
+                status, when = "Deactivated", a.deactivated_at
+            elif a.password_hash:
                 status, when = "Active", a.password_set_at
             elif a.invited_at:
                 expired = (now() - a.invited_at).total_seconds() > pw.INVITE_TTL
@@ -43,7 +45,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg) -> None:
             else:
                 status, when = "Not invited", None
             rows.append({"a": a, "status": status, "when": when, "listings": listings.get(a.id, 0),
-                         "demo": a.email.lower().endswith("@example.com")})
+                         "demo": a.email.lower().endswith("@example.com"), "me": a.id == me.id})
         return render(request, "admin.html", {"realtor": me, "csrf": csrf, "requests": requests, "rows": rows,
                                               "msg": msg, "err": err})
 
@@ -112,3 +114,33 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg) -> None:
             return RedirectResponse(f"/admin?msg=Sent+{agent.name}+a+password+reset+link", status_code=303)
         invite(db, agent)
         return RedirectResponse(f"/admin?msg=Sent+{agent.name}+an+invite", status_code=303)
+
+    @app.post("/admin/agents/{agent_id}/deactivate")
+    def deactivate(request: Request, agent_id: str, csrf_token: str = Form(...), ctx=Depends(admin)):
+        me, _, db = ctx
+        check_csrf(request, csrf_token)
+        agent = db.get(Realtor, agent_id)
+        if agent is None:
+            raise HTTPException(status_code=404)
+        if agent.id == me.id:
+            return RedirectResponse("/admin?err=You+can%27t+deactivate+your+own+account", status_code=303)
+        if not agent.deactivated_at:
+            agent.deactivated_at = now()
+            agent.session_epoch = (agent.session_epoch or 0) + 1  # signs them out on every device
+            log_event(db, "agent_deactivated", f"realtor:{me.id}", agent.id, None)
+            db.commit()
+        return RedirectResponse(f"/admin?msg=Deactivated+{agent.name}.+They%27re+signed+out+and+nothing+goes+out+"
+                                "for+their+listings.", status_code=303)
+
+    @app.post("/admin/agents/{agent_id}/reactivate")
+    def reactivate(request: Request, agent_id: str, csrf_token: str = Form(...), ctx=Depends(admin)):
+        me, _, db = ctx
+        check_csrf(request, csrf_token)
+        agent = db.get(Realtor, agent_id)
+        if agent is None:
+            raise HTTPException(status_code=404)
+        if agent.deactivated_at:
+            agent.deactivated_at = None
+            log_event(db, "agent_reactivated", f"realtor:{me.id}", agent.id, None)
+            db.commit()
+        return RedirectResponse(f"/admin?msg=Reactivated+{agent.name}.+They+can+sign+in+again.", status_code=303)
