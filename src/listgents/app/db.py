@@ -268,6 +268,7 @@ class CoordListing(Base):
     target_live: Mapped[date | None] = mapped_column(Date)  # the date promised to the seller
     access_notes: Mapped[str | None] = mapped_column(Text)  # lockbox, pets, seller schedule
     auto_cap: Mapped[int | None] = mapped_column(Integer)  # overrides the realtor's auto-book cap; 0 = never
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime)  # set = the coordinator does nothing on its own
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 

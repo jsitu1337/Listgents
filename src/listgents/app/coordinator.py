@@ -375,7 +375,7 @@ def draft_quote_requests(db: Session, realtor: Realtor, task: CoordTask, today: 
             why=f"Ask {v.company or v.name} for a price and date on {task.title.lower()}."))
     log_event(db, "quote_requests_drafted", "system", realtor.id, None, listing_id=listing.id,
               task=task.key, vendors=[v.id for v in vendors])
-    if svc is not None and settings_for(db, realtor.id).auto_send_requests:
+    if svc is not None and settings_for(db, realtor.id).auto_send_requests and not listing.paused_at:
         for a in actions:
             if a.to:
                 approve_action(db, svc, realtor, a, auto=True)
@@ -525,6 +525,12 @@ def approve_action(db: Session, svc, realtor: Realtor, action: Action, body: str
                    subject: str | None = None, auto: bool = False) -> Action:
     if action.status != "pending":
         raise CoordError("This one was already handled.")
+    if auto and action.listing_id:
+        listing = db.get(CoordListing, action.listing_id)
+        if listing is not None and listing.paused_at:
+            log_event(db, "auto_send_held", "rule", realtor.id, None, listing_id=listing.id, action_id=action.id,
+                      reason="paused")
+            return action  # stays pending for the agent
     if not action.to:
         raise CoordError(f"No email or phone on file for {action.to_name or 'this recipient'}.")
     edited = body is not None and body.strip() != action.body.strip()
@@ -622,6 +628,8 @@ def auto_review(db: Session, svc, realtor: Realtor, quote: Quote, today: date | 
                   quote_id=quote.id, reason=reason)
         return AutoResult(False, reason)
 
+    if listing.paused_at:
+        return skip("The coordinator is paused for this listing.")
     if not cap:
         return AutoResult(False, "Auto-booking is off.")
     if quote.status != "received" or task.status in ("booked", "done"):
@@ -1006,3 +1014,38 @@ def swap_booking(db: Session, realtor: Realtor, task: CoordTask, new_quote: Quot
     log_event(db, "booking_swapped", f"realtor:{realtor.id}", realtor.id, None, listing_id=task.listing_id,
               task=task.key, to_vendor=new_quote.vendor_id)
     return actions
+
+
+def pause_listing(db: Session, realtor: Realtor, listing: CoordListing) -> None:
+    """Stop the coordinator acting on its own for this listing: no automatic sends, bookings or follow-ups.
+    Replies still come in, and anything the agent approves by hand still goes out."""
+    if listing.paused_at is None:
+        listing.paused_at = now()
+        log_event(db, "coordinator_paused", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id)
+
+
+def resume_listing(db: Session, realtor: Realtor, listing: CoordListing) -> None:
+    if listing.paused_at is not None:
+        listing.paused_at = None
+        log_event(db, "coordinator_resumed", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id)
+
+
+def setup_gaps(db: Session, realtor: Realtor, listing: CoordListing) -> dict:
+    """What's stopping the coordinator from asking for quotes: trades with no vendor on file, and vendor
+    tasks that could be asked now but haven't been."""
+    vendor_trades = {t for (t,) in db.execute(select(Vendor.trade).where(Vendor.realtor_id == realtor.id))}
+    missing, ready = {}, []
+    for t in active_tasks(db, listing.id):
+        if not t.trade or t.status != "todo":
+            continue
+        if t.trade not in vendor_trades:
+            missing.setdefault(t.trade, []).append(t.title)
+            continue
+        asked = db.scalar(select(func.count()).select_from(Quote).where(Quote.task_id == t.id,
+                                                                        Quote.status != "withdrawn"))
+        if not asked:
+            ready.append(t)
+    drafts = db.scalar(select(func.count()).select_from(Action).where(
+        Action.listing_id == listing.id, Action.kind == "quote_request", Action.status == "pending")) or 0
+    return {"missing": [{"trade": k, "label": TRADES.get(k, k), "tasks": v} for k, v in missing.items()],
+            "ready": ready, "drafts": drafts}

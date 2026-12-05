@@ -4,7 +4,11 @@
 <div class="crumbs"><a href="/listings">Listings</a> / {{ l.address }}</div>
 {% if request.query_params.get('done') %}<div class="notice">{{ request.query_params.get('done') }}</div>{% endif %}
 {% if request.query_params.get('error') %}<div class="err">{{ request.query_params.get('error') }}</div>{% endif %}
-{% if request.query_params.get('created') %}<div class="notice">Plan created. The coordinator drafted quote requests for each vendor task; they're below, waiting for your OK.</div>{% endif %}
+{% if request.query_params.get('created') %}<div class="notice">{% if gaps and gaps.drafts %}Plan created. The coordinator drafted {{ gaps.drafts }} quote request{{ 's' if gaps.drafts != 1 }}; they're under Needs you below, waiting for your OK.{% elif gaps and gaps.missing %}Plan created with {{ s.total }} tasks. The coordinator can't ask for quotes yet because there's no vendor on file for some trades. See below.{% else %}Plan created.{% endif %}</div>{% endif %}
+{% if l.paused_at %}<div class="paused-bar" role="status">
+  <div><b>Coordinator paused</b> since {{ l.paused_at|local('%b %-d') }}. Nothing goes out for this listing on its own: no quote requests, follow-ups, reminders, bookings or seller updates. Vendor replies still come in, and anything you approve yourself still sends.</div>
+  <form method="post" action="/listings/{{ l.id }}/resume"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn small">Resume coordinator</button></form>
+</div>{% endif %}
 <div class="spread" style="align-items:flex-end">
   <div>
     <h1 style="margin-bottom:2px">{{ l.address }}</h1>
@@ -18,6 +22,12 @@
     </select>
     <noscript><button class="btn small ghost">Save</button></noscript>
   </form>
+  {% if l.stage in ('signed','prep') and not l.paused_at %}
+  <form method="post" action="/listings/{{ l.id }}/pause" onsubmit="return confirm('Pause the coordinator for this listing? Nothing will go out on its own until you resume.')">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="btn ghost small" type="submit" title="Stop automatic messages, follow-ups and bookings for this listing">Pause coordinator</button>
+  </form>
+  {% endif %}
 </div>
 
 {% set h = s.health if l.stage in ('signed','prep') else 'done' %}
@@ -41,6 +51,25 @@
     <a class="small muted" href="/rules">All approval rules</a>
   </form>
 </details>
+{% if gaps and (gaps.missing or gaps.ready) %}
+<div class="card gaps">
+  <h3>Get quotes moving</h3>
+  {% if gaps.missing %}
+  <p class="small" style="margin:4px 0 8px">No vendor on file yet for:</p>
+  <div class="gap-list">{% for m in gaps.missing %}<span class="pill" title="{{ m.tasks|join(', ') }}">{{ m.label }}</span>{% endfor %}</div>
+  <p class="small muted" style="margin:8px 0 10px">Add them and the coordinator can ask for prices and dates. You can also paste a list or upload a spreadsheet.</p>
+  {% endif %}
+  <div class="row">
+    {% if gaps.missing %}<a class="btn small {{ 'ghost' if gaps.ready }}" href="/vendors">Add vendors</a>{% endif %}
+    {% if gaps.ready %}
+    <form method="post" action="/listings/{{ l.id }}/draft-requests"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn small" type="submit">Draft quote requests for {{ gaps.ready|length }} task{{ 's' if gaps.ready|length != 1 }}</button></form>
+    <span class="small muted">{{ gaps.ready|map(attribute='title')|join(', ') }}</span>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
 {% if (cs.complete or l.stage in ('live','in_escrow','closed')) and cs.rows %}
 <div class="spread" style="margin-top:22px"><h2 style="margin:0">Prep cost summary</h2>
   <div class="row"><a class="btn ghost small" href="/listings/{{ l.id }}/costs.csv">Download CSV</a>

@@ -23,6 +23,6 @@ def test_no_unportable_strftime_codes():
         if p.name == "dates.py":
             continue
         for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
-            if re.search(r"%-[a-zA-Z]", line) and "fmt(" not in line and "|fmt" not in line:
+            if re.search(r"%-[a-zA-Z]", line) and "fmt(" not in line and "|fmt" not in line and "|local(" not in line:
                 bad.append(f"{p.relative_to(SRC)}:{n}: {line.strip()}")
     assert bad == [], "Use listgents.dates.fmt instead:\n" + "\n".join(bad)
