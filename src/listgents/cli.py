@@ -108,15 +108,23 @@ def _service_command(args) -> int:
         from listgents.app.proactive import sweep
         from listgents.app.service import Services
 
+        from listgents.app.llm_guard import attach_alerts
+
         at = datetime.fromisoformat(args.at) if args.at else None
+        svc = Services.from_config(cfg)
+        attach_alerts(svc, database, cfg)
         with database.session() as db:
-            print(sweep(db, Services.from_config(cfg), at=at).summary())
+            print(sweep(db, svc, at=at).summary())
         return 0
     if args.command == "worker":
         from listgents.app.service import Services
         from listgents.app.worker import run_forever
 
-        run_forever(database, Services.from_config(cfg))
+        from listgents.app.llm_guard import attach_alerts
+
+        svc = Services.from_config(cfg)
+        attach_alerts(svc, database, cfg)
+        run_forever(database, svc)
         return 0
     import uvicorn
 

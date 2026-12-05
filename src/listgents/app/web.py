@@ -23,6 +23,7 @@ from sqlalchemy import func, select
 from listgents.agent import PRESETS, RealtorAgent
 from listgents.app import account as acct
 from listgents.app import resend_email
+from listgents.app.llm_guard import attach_alerts
 from listgents.app import secrets as sec
 from listgents.app.config import AppConfig
 from listgents.app.crm import connector_for
@@ -92,6 +93,7 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
             if db.scalar(select(func.count()).select_from(Realtor)) == 0:
                 seed_demo(db)
     svc = services or Services.from_config(cfg)
+    attach_alerts(svc, database, cfg)  # email NOTIFY_EMAIL if the Claude API runs out of credit
     try:
         tz = ZoneInfo(cfg.timezone)
     except Exception:
