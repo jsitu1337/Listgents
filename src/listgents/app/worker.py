@@ -46,6 +46,10 @@ def run_job(db, svc: Services, job: Job) -> None:
             process_inquiry(db, svc, job.ref_id)
         elif job.kind == "process_vendor_reply":
             process_vendor_reply(db, svc, job.ref_id)
+        elif job.kind == "review_listing":
+            from listgents.app.memory import review_listing
+
+            review_listing(db, svc, job.ref_id)
         else:
             raise ValueError(f"Unknown job kind {job.kind}")
         job = db.get(Job, job.id)

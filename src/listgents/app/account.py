@@ -13,8 +13,8 @@ from sqlalchemy import func, select
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 
-from listgents.app.db import (Action, CoordListing, CoordSettings, CoordTask, MessageOut, Quote, Realtor,
-                               Vendor, log_event, now)
+from listgents.app.db import (Action, CoordListing, CoordSettings, CoordTask, MessageOut, PlaybookLesson,
+                               Quote, Realtor, Vendor, log_event, now)
 
 # Bump when the Terms or Privacy Policy change in a way people must agree to again.
 TERMS_VERSION = "2026-12-05"
@@ -152,4 +152,5 @@ def export(db: Session, realtor: Realtor) -> dict:
         "quotes": [_row(q) for q in db.scalars(select(Quote).where(Quote.task_id.in_(task_ids)))] if task_ids else [],
         "actions": [_row(a) for a in db.scalars(select(Action).where(Action.realtor_id == rid))],
         "messages_sent": [_row(m) for m in db.scalars(select(MessageOut).where(MessageOut.realtor_id == rid))],
+        "lessons": [_row(x) for x in db.scalars(select(PlaybookLesson).where(PlaybookLesson.realtor_id == rid))],
     }

@@ -506,6 +506,10 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         if stage in LISTING_STAGES:
             listing.stage = stage
             log_event(db, "stage_changed", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id, stage=stage)
+            if stage == "closed":
+                from listgents.app.memory import queue_review
+
+                queue_review(db, listing)
             db.commit()
         return RedirectResponse(f"/listings/{listing.id}", status_code=303)
 

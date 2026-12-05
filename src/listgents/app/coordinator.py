@@ -593,6 +593,8 @@ def approve_action(db: Session, svc, realtor: Realtor, action: Action, body: str
     if not action.to:
         raise CoordError(f"No email or phone on file for {action.to_name or 'this recipient'}.")
     edited = body is not None and body.strip() != action.body.strip()
+    if edited and action.original_body is None:
+        action.original_body = action.body  # kept so Listgents can learn how this agent writes
     if body is not None:
         action.body = body.strip()
     if subject is not None and action.channel == "email":
@@ -1094,6 +1096,9 @@ def complete_listing(db: Session, realtor: Realtor, listing: CoordListing) -> in
     listing.stage = "closed"
     log_event(db, "listing_completed", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
               previous_stage=previous, drafts_dropped=dropped)
+    from listgents.app.memory import queue_review
+
+    queue_review(db, listing)
     return dropped
 
 

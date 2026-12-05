@@ -21,6 +21,7 @@ from listgents.app.seed import e164
 from listgents.app.senders import Outgoing
 
 TABS = [("profile", "Profile", "/account"), ("notifications", "Notifications", "/account/notifications"),
+        ("memory", "What Listgents learned", "/account/memory"),
         ("connections", "Connections", "/settings"), ("billing", "Billing", "/account/billing"),
         ("legal", "Legal and your data", "/account/legal")]
 EMAIL_CHANGE_TTL = 24 * 3600
@@ -178,6 +179,44 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg, svc, database) -> N
                     price=app.state.listing_price(), on=stripe.enabled, history=bl.history(db, realtor.id),
                     error=error, msg=msg, refundable={c.id: bl.refund_deadline(db, c) for c in bl.history(db, realtor.id)
                                                       if bl.can_request_refund(db, c)})
+
+    # --- what Listgents learned ----------------------------------------------------------------
+    @app.get("/account/memory", response_class=HTMLResponse)
+    def memory_page(request: Request, ctx=Depends(current), done: str = ""):
+        from listgents.app import memory as mem
+        from listgents.app.db import CoordListing
+
+        realtor, csrf, db = ctx
+        groups = mem.lessons_for(db, realtor.id)
+        reviewed = db.scalar(select(func.count()).select_from(CoordListing).where(
+            CoordListing.realtor_id == realtor.id, CoordListing.reviewed_at.is_not(None))) or 0
+        return page(request, "account_memory.html", "memory", realtor, csrf, groups=groups, kinds=mem.KINDS,
+                    learned_at=mem.LEARNED_AT, reviewed=reviewed, done=done,
+                    total=sum(len(v) for v in groups.values()))
+
+    @app.post("/account/memory/{lesson_id}")
+    async def memory_change(request: Request, lesson_id: str, ctx=Depends(current)):
+        from listgents.app.db import PlaybookLesson
+
+        realtor, _, db = ctx
+        form = await request.form()
+        check_csrf(request, form.get("csrf_token", ""))
+        row = db.get(PlaybookLesson, lesson_id)
+        if row is None or row.realtor_id != realtor.id:
+            return back("/account/memory")
+        what = form.get("do")
+        if what == "forget":
+            db.delete(row)
+            msg = "Forgotten."
+        elif what in ("off", "on"):
+            row.status = "off" if what == "off" else "active"
+            msg = "Turned off. Listgents won't use it." if what == "off" else "Turned back on."
+        else:
+            return back("/account/memory")
+        log_event(db, "lesson_changed", f"realtor:{realtor.id}", realtor.id, None, lesson=f"{row.kind}:{row.key}",
+                  change=what)
+        db.commit()
+        return back("/account/memory", done=msg)
 
     # --- legal and your data ----------------------------------------------------------------
     @app.get("/account/legal", response_class=HTMLResponse)

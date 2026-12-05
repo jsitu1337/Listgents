@@ -264,6 +264,11 @@ class MockAnthropic:
 
             data = mock_suggest(json.loads(first))
             return _response([_block(type="tool_use", id="mock_p", name=forced, input=data)], "tool_use", chars)
+        if forced == "record_lessons":
+            from listgents.app.memory import mock_lessons
+
+            data = mock_lessons(json.loads(first))
+            return _response([_block(type="tool_use", id="mock_l", name=forced, input=data)], "tool_use", chars)
         if forced == "draft_reply":
             data = mock_draft(json.loads(first))
             return _response([_block(type="tool_use", id="mock_d", name=forced, input=data)], "tool_use", chars)
