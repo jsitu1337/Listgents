@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from listgents.app import account as acct
 from listgents.app import billing as bl
+from listgents.app.db import log_event
 
 log = logging.getLogger("listgents.billing")
 
@@ -91,6 +92,62 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg, get_db, stripe: bl.
         return render(request, "billing_paywall.html", {
             "realtor": realtor, "csrf": csrf, "price": price_or_none(), "a": bl.allowance(db, cfg, stripe, realtor),
             "pending": True, "error": "", "canceled": 0, "terms_ok": True})
+
+    # --- cards on file ----------------------------------------------------------------------------
+    def to_billing(msg: str = "", error: str = "") -> RedirectResponse:
+        q = f"?msg={_q(msg)}" if msg else (f"?error={_q(error)}" if error else "")
+        return RedirectResponse(f"/account/billing{q}#cards", status_code=303)
+
+    @app.post("/account/billing/cards/add")
+    def card_add(request: Request, csrf_token: str = Form(...), ctx=Depends(current)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        if not stripe.enabled:
+            return to_billing(error="Billing isn't set up yet.")
+        base = cfg.app_base_url
+        try:
+            url = stripe.add_card_checkout(realtor, f"{base}/account/billing/cards/done?session_id={{CHECKOUT_SESSION_ID}}",
+                                           f"{base}/account/billing#cards")
+        except bl.BillingError as e:
+            db.commit()
+            return to_billing(error=str(e))
+        log_event(db, "card_add_started", f"realtor:{realtor.id}", realtor.id, None)
+        db.commit()  # keeps a newly created Stripe customer id
+        return RedirectResponse(url, status_code=303)
+
+    @app.get("/account/billing/cards/done")
+    def card_done(request: Request, session_id: str = "", ctx=Depends(current)):
+        realtor, _, db = ctx
+        if not session_id.startswith("cs_") or not realtor.stripe_customer_id:
+            return to_billing()
+        try:
+            pm = stripe.finish_add_card(realtor, session_id)
+        except bl.BillingError as e:
+            return to_billing(error=str(e))
+        if pm is None:
+            return to_billing(error="Stripe didn't confirm the card. Try adding it again.")
+        log_event(db, "card_added", f"realtor:{realtor.id}", realtor.id, None)
+        db.commit()
+        return to_billing(msg="Card saved and set as your default.")
+
+    @app.post("/account/billing/cards/{pm}/{what}")
+    def card_change(request: Request, pm: str, what: str, csrf_token: str = Form(...), ctx=Depends(current)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        if what not in ("default", "remove") or not re.fullmatch(r"(pm|card)_\w{1,64}", pm):
+            raise HTTPException(status_code=404)
+        if not realtor.stripe_customer_id:
+            return to_billing()
+        try:
+            if what == "default":
+                stripe.make_default(realtor.stripe_customer_id, pm)
+            else:
+                stripe.remove_card(realtor.stripe_customer_id, pm)
+        except bl.BillingError as e:
+            return to_billing(error=str(e))
+        log_event(db, f"card_{what}", f"realtor:{realtor.id}", realtor.id, None)
+        db.commit()
+        return to_billing(msg="Default card updated." if what == "default" else "Card removed.")
 
     @app.post("/account/billing/{credit_id}/refund")
     def refund_request(request: Request, credit_id: str, csrf_token: str = Form(...), reason: str = Form(""),

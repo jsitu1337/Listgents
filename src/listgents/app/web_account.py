@@ -174,10 +174,19 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg, svc, database) -> N
 
         realtor, csrf, db = ctx
         stripe = app.state.stripe
+        history = bl.history(db, realtor.id)
+        cards, invoices, stripe_error = [], [], ""
+        if stripe.enabled and realtor.stripe_customer_id:
+            try:
+                cards = stripe.cards(realtor.stripe_customer_id)
+                invoices = stripe.invoices(realtor.stripe_customer_id)
+            except bl.BillingError:
+                stripe_error = "Couldn't load your cards from Stripe just now. Refresh in a minute."
         return page(request, "account_billing.html", "billing", realtor, csrf,
                     usage=acct.usage(db, realtor, cfg), allow=bl.allowance(db, cfg, stripe, realtor),
-                    price=app.state.listing_price(), on=stripe.enabled, history=bl.history(db, realtor.id),
-                    error=error, msg=msg, refundable={c.id: bl.refund_deadline(db, c) for c in bl.history(db, realtor.id)
+                    price=app.state.listing_price(), on=stripe.enabled, history=history,
+                    rows=bl.invoice_rows(history, invoices), cards=cards, stripe_error=stripe_error,
+                    error=error, msg=msg, refundable={c.id: bl.refund_deadline(db, c) for c in history
                                                       if bl.can_request_refund(db, c)})
 
     # --- what Listgents learned ----------------------------------------------------------------

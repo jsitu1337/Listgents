@@ -42,6 +42,48 @@ class Price:
         return f"{sym}{whole:,.0f}" if whole == int(whole) else f"{sym}{whole:,.2f}"
 
 
+@dataclass
+class Card:
+    id: str
+    brand: str
+    last4: str
+    exp_month: int
+    exp_year: int
+    default: bool = False
+
+    @property
+    def label(self) -> str:
+        names = {"visa": "Visa", "mastercard": "Mastercard", "amex": "American Express", "discover": "Discover",
+                 "jcb": "JCB", "diners": "Diners Club", "unionpay": "UnionPay"}
+        return names.get(self.brand.lower(), self.brand.title())
+
+    @property
+    def expires(self) -> str:
+        return f"{self.exp_month:02d}/{self.exp_year}" if self.exp_year else ""
+
+
+def invoice_rows(history: list, invoices: list[dict]) -> list[dict]:
+    """One row per payment, newest first: our records (status, refunds) joined to Stripe's invoices (number, PDF)."""
+    by_url = {i.get("hosted_invoice_url"): i for i in invoices if i.get("hosted_invoice_url")}
+    rows = []
+    for c in history:
+        inv = by_url.get(c.receipt_url) or {}
+        if c.status == "refunded" or c.refund_status == "refunded":
+            status = "Refunded"
+        elif c.refund_status == "requested":
+            status = "Refund requested"
+        elif c.source == "comp":
+            status = "Complimentary"
+        elif c.status == "pending":
+            status = "Processing"
+        else:
+            status = "Paid"
+        rows.append({"c": c, "number": inv.get("number"), "pdf": inv.get("invoice_pdf"),
+                     "view": inv.get("hosted_invoice_url") or c.receipt_url, "status": status,
+                     "total": c.amount_cents, "currency": c.currency or "usd"})
+    return rows
+
+
 class Stripe:
     def __init__(self, cfg, http: httpx.Client | None = None):
         self.cfg = cfg
@@ -93,10 +135,76 @@ class Stripe:
         }
         if realtor.stripe_customer_id:
             data["customer"] = realtor.stripe_customer_id
+            data["saved_payment_method_options[payment_method_save]"] = "enabled"  # "save this card" box
         else:
             data["customer_email"] = realtor.email
             data["customer_creation"] = "always"
         return self._call("POST", "/checkout/sessions", data=data)["url"]
+
+    # --- cards on file and invoices ---------------------------------------------------------------
+    def ensure_customer(self, realtor: Realtor) -> str:
+        """The agent's Stripe customer, created the first time they add a card or pay."""
+        if not realtor.stripe_customer_id:
+            c = self._call("POST", "/customers", data={"email": realtor.email, "name": realtor.name,
+                                                       "metadata[realtor_id]": realtor.id})
+            realtor.stripe_customer_id = c["id"]
+        return realtor.stripe_customer_id
+
+    def cards(self, customer: str) -> list["Card"]:
+        cust = self._call("GET", f"/customers/{customer}")
+        default = ((cust.get("invoice_settings") or {}).get("default_payment_method"))
+        default = default.get("id") if isinstance(default, dict) else default
+        pms = self._call("GET", f"/customers/{customer}/payment_methods", params={"type": "card", "limit": 20})
+        out = []
+        for pm in pms.get("data") or []:
+            c = pm.get("card") or {}
+            out.append(Card(pm["id"], (c.get("brand") or "card"), c.get("last4") or "????",
+                            int(c.get("exp_month") or 0), int(c.get("exp_year") or 0), pm["id"] == default))
+        if out and not any(c.default for c in out):
+            out[0].default = True  # Stripe uses the newest card when none is set
+        return sorted(out, key=lambda c: not c.default)
+
+    def add_card_checkout(self, realtor: Realtor, success_url: str, cancel_url: str) -> str:
+        """A Stripe page where the agent adds a card (no charge); returns its URL."""
+        return self._call("POST", "/checkout/sessions", data={
+            "mode": "setup", "customer": self.ensure_customer(realtor), "currency": "usd",
+            "payment_method_types[0]": "card", "client_reference_id": realtor.id,
+            "metadata[realtor_id]": realtor.id, "metadata[purpose]": "add_card",
+            "success_url": success_url, "cancel_url": cancel_url})["url"]
+
+    def finish_add_card(self, realtor: Realtor, session_id: str) -> str | None:
+        """After the add-card page: make the new card the default and show it at checkout. Returns its id."""
+        s = self._call("GET", f"/checkout/sessions/{session_id}", params={"expand[]": ["setup_intent"]})
+        if s.get("mode") != "setup" or s.get("customer") != realtor.stripe_customer_id:
+            return None
+        si = s.get("setup_intent") if isinstance(s.get("setup_intent"), dict) else {}
+        pm = si.get("payment_method")
+        pm = pm.get("id") if isinstance(pm, dict) else pm
+        if not pm or si.get("status") != "succeeded":
+            return None
+        self.make_default(realtor.stripe_customer_id, pm)
+        try:  # so Checkout offers it next time; older API versions don't have this field
+            self._call("POST", f"/payment_methods/{pm}", data={"allow_redisplay": "always"})
+        except BillingError:
+            pass
+        return pm
+
+    def _own(self, customer: str, pm: str) -> dict:
+        p = self._call("GET", f"/payment_methods/{pm}")
+        if p.get("customer") != customer:
+            raise BillingError("That card isn't on your account.")
+        return p
+
+    def make_default(self, customer: str, pm: str) -> None:
+        self._own(customer, pm)
+        self._call("POST", f"/customers/{customer}", data={"invoice_settings[default_payment_method]": pm})
+
+    def remove_card(self, customer: str, pm: str) -> None:
+        self._own(customer, pm)
+        self._call("POST", f"/payment_methods/{pm}/detach")
+
+    def invoices(self, customer: str) -> list[dict]:
+        return self._call("GET", "/invoices", params={"customer": customer, "limit": 50}).get("data") or []
 
     def refund(self, payment_intent: str, credit_id: str) -> dict:
         return self._call("POST", "/refunds", data={"payment_intent": payment_intent, "reason": "requested_by_customer",
