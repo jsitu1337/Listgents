@@ -278,6 +278,11 @@ class CoordListing(Base):
     access_notes: Mapped[str | None] = mapped_column(Text)  # lockbox, pets, seller schedule
     auto_cap: Mapped[int | None] = mapped_column(Integer)  # overrides the realtor's auto-book cap; 0 = never
     paused_at: Mapped[datetime | None] = mapped_column(DateTime)  # set = the coordinator does nothing on its own
+    # What the agent told the coordinator about the home (notes, pasted or uploaded inspection reports...)
+    context: Mapped[str | None] = mapped_column(Text)
+    context_summary: Mapped[str | None] = mapped_column(Text)  # the coordinator's short read of it
+    context_suggestions: Mapped[list | None] = mapped_column(JSON)  # [{id, kind, key, note, reason, status}]
+    context_read_at: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 

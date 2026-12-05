@@ -97,6 +97,55 @@
 </div>
 {% endif %}
 
+{% if l.stage in ('signed','prep') or l.context %}
+<div class="card about" id="about">
+  <div class="spread"><h3 style="margin:0">About this home</h3>
+    {% if l.context %}<form method="post" action="/listings/{{ l.id }}/context"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="op" value="reread"><button class="btn ghost small" type="submit" title="Have the coordinator read your notes again">Read again</button></form>{% endif %}</div>
+  {% if l.context_summary %}<p class="about-sum">{{ l.context_summary }}</p>
+  {% elif not l.context %}<p class="small muted" style="margin:4px 0 0">Tell the coordinator what you know: your walkthrough notes, what the seller mentioned, or an inspection report. It suggests prep to add and passes the right details to each vendor.</p>{% endif %}
+
+  {% if ideas %}
+  <div class="ideas">
+    {% for i in ideas %}{% set it = catalog.get(i.key) if i.key else none %}
+    <div class="idea {{ i.kind }}">
+      <div class="idea-text">
+        {% if i.kind == 'add' %}<b>Add {{ it.title|lower }}</b>{% if it.trade %} <span class="small muted">· {{ trades[it.trade] }}</span>{% endif %}
+        {% elif i.kind == 'note' %}<b>Tell the {{ trades[it.trade]|lower }}</b> <span class="small muted">· {{ it.title }}</span>
+        {% else %}<b>Heads-up</b>{% endif %}
+        {% if i.reason and i.kind != 'watch' %}<div class="small muted">{{ i.reason }}</div>{% elif i.kind == 'watch' %}<div class="small">{{ i.reason }}</div>{% endif %}
+      </div>
+      <form method="post" action="/listings/{{ l.id }}/context/{{ i.id }}/apply" class="idea-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        {% if i.kind != 'watch' and (i.note or (it and it.trade and i.kind == 'add')) %}
+        <label class="small muted" for="n{{ i.id }}" style="margin:6px 0 2px">The vendor sees</label>
+        <textarea id="n{{ i.id }}" name="note" rows="2">{{ i.note }}</textarea>{% endif %}
+        <div class="row idea-act">
+          {% if i.kind == 'add' %}<button class="btn small" type="submit">Add to plan</button>
+          {% elif i.kind == 'note' %}<button class="btn small" type="submit">Add to their details</button>{% endif %}
+          <button class="btn ghost small" type="submit" formaction="/listings/{{ l.id }}/context/{{ i.id }}/dismiss">{{ "Got it" if i.kind == 'watch' else "Dismiss" }}</button>
+        </div>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <details class="about-edit" {{ 'open' if not l.context }}>
+    <summary class="small">{{ "Your notes and documents" if l.context else "Add notes or a report" }}</summary>
+    <form method="post" action="/listings/{{ l.id }}/context" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <textarea name="context" rows="{{ 8 if l.context else 4 }}" placeholder="Roof is about 20 years old and leaked in the back bedroom last winter. Seller is leaving the garage full of furniture. Scuffed walls in the hallway. Dog at home weekdays.">{{ l.context or '' }}</textarea>
+      <div class="row about-up">
+        <label class="small" for="cf" style="margin:0">Inspection report or disclosures (PDF)</label>
+        <input id="cf" type="file" name="context_file" accept=".pdf,.txt,application/pdf,text/plain">
+      </div>
+      <button class="btn small" type="submit">Save and read</button>
+      <span class="small muted">Suggestions only change the plan when you apply them. Seller details stay out of vendor messages.</span>
+    </form>
+  </details>
+</div>
+{% endif %}
+
 {% if (cs.complete or l.stage in ('live','in_escrow','closed')) and cs.rows %}
 <div class="spread" style="margin-top:22px"><h2 style="margin:0">Prep cost summary</h2>
   <div class="row"><a class="btn ghost small" href="/listings/{{ l.id }}/costs.csv">Download CSV</a>

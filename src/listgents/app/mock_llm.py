@@ -259,6 +259,11 @@ class MockAnthropic:
         if forced == "record_vendor_reply":
             data = mock_vendor_reply(json.loads(first))
             return _response([_block(type="tool_use", id="mock_v", name=forced, input=data)], "tool_use", chars)
+        if forced == "suggest_prep":
+            from listgents.app.listing_context import mock_suggest
+
+            data = mock_suggest(json.loads(first))
+            return _response([_block(type="tool_use", id="mock_p", name=forced, input=data)], "tool_use", chars)
         if forced == "draft_reply":
             data = mock_draft(json.loads(first))
             return _response([_block(type="tool_use", id="mock_d", name=forced, input=data)], "tool_use", chars)

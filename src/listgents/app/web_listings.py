@@ -25,6 +25,7 @@ from listgents.app.db import (
 from listgents.app.ingest import ingest_postmark, ingest_twilio
 from listgents.app.seed import e164
 from listgents.app import vendor_finder as vf
+from listgents.app import listing_context as lc
 from listgents.dates import fmt
 
 STAGE_LABELS = {"pitch": "Pitch", "signed": "Signed", "prep": "In prep", "live": "Live",
@@ -194,7 +195,14 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             access_notes=(form.get("access_notes") or "").strip() or None, **_home_fields(form))
         db.commit()
         auto_find(db, realtor, listing)
-        return RedirectResponse(f"/listings/{listing.id}?created=1", status_code=303)
+        note = ""
+        try:
+            if await take_context(db, realtor, listing, form, replace=False):
+                note = "&read=1"
+        except lc.ContextError as e:
+            db.rollback()
+            note = "&error=" + urlquote(str(e))
+        return RedirectResponse(f"/listings/{listing.id}?created=1{note}", status_code=303)
 
     @app.get("/listings/{listing_id}", response_class=HTMLResponse)
     def listing_page(request: Request, listing_id: str, ctx=Depends(current)):
@@ -225,7 +233,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             "settings": settings, "rule": co.describe_rule(settings, listing), "cap": co.cap_for(settings, listing),
             "trade_caps": settings.trade_caps or {}, "trades_map": co.TRADES,
             "stages": STAGE_LABELS, "stage_list": LISTING_STAGES, "labels": ACTION_LABELS, "trades": co.TRADES,
-            "cost_states": COST_STATES, "gaps": gaps, "finder_on": finder.enabled})
+            "cost_states": COST_STATES, "gaps": gaps, "finder_on": finder.enabled,
+            "ideas": lc.open_suggestions(listing), "catalog": co.ITEMS})
 
     @app.post("/listings/{listing_id}/pause")
     def listing_pause(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
@@ -263,6 +272,74 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             except Exception:  # noqa: BLE001 - never break creating a listing over a vendor search
                 db.rollback()
                 return
+
+    async def take_context(db, realtor, listing, form, replace: bool) -> bool:
+        """Save typed notes and any uploaded file, then have the coordinator read them. True if it read."""
+        before = listing.context or ""
+        if replace:
+            listing.context = (form.get("context") or "").strip() or None
+        else:
+            lc.add_text(listing, form.get("context") or "")
+        up = form.get("context_file")
+        if up is not None and getattr(up, "filename", ""):
+            data = await up.read()
+            if data:
+                lc.add_text(listing, lc.extract_text(up.filename, data), up.filename)
+        if (listing.context or "") == before and listing.context_read_at:
+            db.commit()
+            return False
+        if not listing.context:
+            lc.read(db, svc, realtor, listing)
+            db.commit()
+            return False
+        db.commit()
+        try:
+            lc.read(db, svc, realtor, listing)
+        except Exception:  # noqa: BLE001 - the notes are saved either way
+            db.rollback()
+            raise lc.ContextError("Your notes are saved, but the coordinator couldn't read them just now. "
+                                  "Try Read again in a minute.")
+        db.commit()
+        return True
+
+    @app.post("/listings/{listing_id}/context")
+    async def listing_context(request: Request, listing_id: str, ctx=Depends(current)):
+        realtor, _, db = ctx
+        form = await request.form()
+        check_csrf(request, form.get("csrf_token", ""))
+        listing = own(db, CoordListing, listing_id, realtor)
+        try:
+            if form.get("op") == "reread":
+                listing.context_read_at = None
+                read = await take_context(db, realtor, listing, {"context": listing.context or ""}, replace=True)
+            else:
+                read = await take_context(db, realtor, listing, form, replace=True)
+        except lc.ContextError as e:
+            return back(f"/listings/{listing.id}", error=str(e))
+        if not read:
+            return back(f"/listings/{listing.id}", done="Notes saved." if listing.context else "Notes cleared.")
+        n = len(lc.open_suggestions(listing))
+        return back(f"/listings/{listing.id}", done=(f"Read your notes: {n} suggestion{'s' if n != 1 else ''} "
+                    "below." if n else "Read your notes. Nothing to add to the plan from them."))
+
+    @app.post("/listings/{listing_id}/context/{sid}/{op}")
+    def listing_context_op(request: Request, listing_id: str, sid: str, op: str, ctx=Depends(current),
+                           csrf_token: str = Form(...), note: str | None = Form(None)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        listing = own(db, CoordListing, listing_id, realtor)
+        try:
+            if op == "apply":
+                msg = lc.apply(db, realtor, listing, sid, today_fn(), svc=svc, note=note)
+            elif op == "dismiss":
+                lc.dismiss(db, realtor, listing, sid)
+                msg = "Dismissed."
+            else:
+                raise HTTPException(404)
+        except lc.ContextError as e:
+            return back(f"/listings/{listing.id}", error=str(e))
+        db.commit()
+        return back(f"/listings/{listing.id}", done=msg)
 
     @app.post("/listings/{listing_id}/find-vendors")
     def listing_find_vendors(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...),

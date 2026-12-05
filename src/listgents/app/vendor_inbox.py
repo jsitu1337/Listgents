@@ -169,6 +169,7 @@ class Candidate:
     def brief(self) -> dict:
         return {"ref": self.ref, "address": self.listing.address, "city": self.listing.city,
                 "job": self.task.title, "scope": co.scope_text(self.task), "details": self.task.notes,
+                "about_the_home": self.listing.context_summary,
                 "status": "booked" if self.quote.status == "accepted" else "asked for a quote",
                 "booked_start": self.task.start.isoformat() if self.quote.status == "accepted" and self.task.start else None,
                 "booked_price": self.task.cost if self.quote.status == "accepted" else None}
