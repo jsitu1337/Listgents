@@ -85,6 +85,12 @@ def test_outbox_uses_resend_and_sends_from_verified_domain(tmp_path):
         assert fake.sent[-1]["reply_to"] == "alex@example.com"
         ob.send(s, alex, Outgoing("email", "v@x.com", "hi", "s", from_="Alex <alex@listgents.com>"), purpose="x")
         assert fake.sent[-1]["from"] == "Alex <alex@listgents.com>"
+        # the usual case: no sending address set, so the bare default gets the agent's name
+        ob.send(s, alex, Outgoing("email", "v@x.com", "hi", "s"), purpose="quote_request")
+        assert fake.sent[-1]["from"] == "Alex Rivera via Listgents <hello@listgents.com>"
+        # mail to the agent themself is from Listgents
+        ob.send(s, alex, Outgoing("email", "alex@example.com", "hi", "s"), purpose="alert")
+        assert fake.sent[-1]["from"] == "Listgents <hello@listgents.com>"
 
 
 def test_send_failure_is_recorded_not_raised(tmp_path):
