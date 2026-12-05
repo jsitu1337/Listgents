@@ -1,48 +1,103 @@
 {% extends "base.html" %}
 {% block title %}Vendors · Listgents{% endblock %}
 {% block body %}
-{% if saved == 2 %}<div class="notice">Cities saved.</div>{% elif saved %}<div class="notice">Vendor added.</div>{% endif %}
-<p class="eyebrow">Your bench</p>
-<h1>Vendors</h1>
-<p class="muted" style="margin-top:-6px">Preferred vendors are asked first. Each one hears from you in the way they prefer, and only for listings in the cities they cover.</p>
-<div class="vgrid">
-  <div>
-  {% for trade, label in trades.items() %}{% set vs = by_trade.get(trade, []) %}
-  <h2 style="margin-top:20px">{{ label }}{{ "s" if not label.endswith("s") }} <span class="muted small" style="font-family:system-ui">{{ vs|length }}</span></h2>
-  <div class="card" style="padding:2px 0">
-    {% for v in vs %}
-    <div class="vrow">
-      <form method="post" action="/vendors/{{ v.id }}/preferred"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-        <button class="star {{ 'on' if v.preferred }}" title="{{ 'Preferred: asked first' if v.preferred else 'Mark preferred' }}" aria-label="Toggle preferred">★</button></form>
-      <div><b>{{ v.company or v.name }}</b><div class="small muted">{{ v.name }} · prefers {{ "texts" if v.prefers == "sms" else "email" }}</div>
-        <details class="areas"><summary class="small">{% if v.service_areas %}Works in {{ v.service_areas|join(", ") }}{% else %}<span class="muted">Works anywhere</span> · set cities{% endif %}</summary>
-          <form method="post" action="/vendors/{{ v.id }}/areas" class="row areas-form"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-            <input name="service_areas" value="{{ (v.service_areas or [])|join(', ') }}" placeholder="Alameda, Oakland, San Leandro" aria-label="Cities served">
-            <button class="btn small" type="submit">Save</button></form></details></div>
-      <div class="small muted vcontact">{{ v.email or "" }}<br>{{ v.phone or "" }}</div>
-      <div class="small">{% if jobs.get(v.id) %}{{ jobs[v.id] }} job{{ 's' if jobs[v.id] > 1 }}{% else %}<span class="muted">No jobs yet</span>{% endif %}</div>
+{% macro plural(label) %}{{ label }}{{ "s" if not label.endswith("s") }}{% endmacro %}
+{% macro add_form(trade, label, open) %}
+<details class="addv" {{ 'open' if open }}>
+  <summary class="small">+ Add {{ label|lower }}</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="trade" value="{{ trade }}">
+    <div class="g2">
+      <div><label for="n-{{ trade }}">Contact name</label><input id="n-{{ trade }}" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-{{ trade }}">Company</label><input id="c-{{ trade }}" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-{{ trade }}">Email</label><input id="e-{{ trade }}" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-{{ trade }}">Mobile</label><input id="p-{{ trade }}" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-{{ trade }}">Reach them by</label><select id="r-{{ trade }}" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-{{ trade }}">Cities served</label><input id="a-{{ trade }}" name="service_areas" placeholder="Blank = anywhere"></div>
     </div>
-    {% else %}<div class="vrow muted small">None yet.</div>{% endfor %}
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add {{ label|lower }}</button>
+    </div>
+  </form>
+</details>
+{% endmacro %}
+
+<div class="spread vhead">
+  <div>
+    <p class="eyebrow">Your bench</p>
+    <h1 style="margin-bottom:4px">Vendors</h1>
+    <p class="muted" style="margin:0">Preferred vendors are asked first. Each one hears from you the way they prefer, and only for listings in the cities they cover.</p>
+  </div>
+  <a class="btn ghost small" href="/onboarding/vendors">Paste a list or upload a spreadsheet</a>
+</div>
+
+{% if error %}<div class="err">{{ error }}</div>{% endif %}
+{% if saved == 2 %}<div class="notice">Cities saved.</div>{% endif %}
+{% macro notes(trade) %}
+{% if removed and removed.trade == trade %}
+<div class="notice tnote"><span>Removed {{ removed.company or removed.name }}. They won't be asked for new quotes; past jobs stay on your listings.</span>
+  <form method="post" action="/vendors/{{ removed.id }}/restore"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost small" type="submit">Undo</button></form></div>
+{% endif %}
+{% if added and added_trade == trade %}<div class="notice tnote">Added {{ added }}.</div>{% endif %}
+{% endmacro %}
+
+{% for trade in have %}{% set label = trades[trade] %}{% set vs = by_trade[trade] %}
+<section class="card trade" id="trade-{{ trade }}">
+  <div class="spread thead"><h2>{{ plural(label) }} <span class="tcount">{{ vs|length }}</span></h2></div>
+  {{ notes(trade) }}
+  {% for v in vs %}
+  <div class="vrow">
+    <form method="post" action="/vendors/{{ v.id }}/preferred"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="star {{ 'on' if v.preferred }}" title="{{ 'Preferred: asked first' if v.preferred else 'Mark preferred' }}" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>{{ v.company or v.name }}</b><div class="small muted">{% if v.company and v.company != v.name %}{{ v.name }} · {% endif %}prefers {{ "texts" if v.prefers == "sms" else "email" }}{% if jobs.get(v.id) %} · {{ jobs[v.id] }} job{{ 's' if jobs[v.id] > 1 }}{% endif %}</div>
+      <details class="areas"><summary class="small">{% if v.service_areas %}Works in {{ v.service_areas|join(", ") }}{% else %}<span class="muted">Works anywhere</span> · set cities{% endif %}</summary>
+        <form method="post" action="/vendors/{{ v.id }}/areas" class="row areas-form"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <input name="service_areas" value="{{ (v.service_areas or [])|join(', ') }}" placeholder="Alameda, Oakland, San Leandro" aria-label="Cities served">
+          <button class="btn small" type="submit">Save</button></form></details></div>
+    <div class="small muted vcontact">{{ v.email or "" }}{% if v.email and v.phone %}<br>{% endif %}{{ v.phone|phone if v.phone else "" }}</div>
+    <form method="post" action="/vendors/{{ v.id }}/remove" onsubmit="return confirm('Remove {{ (v.company or v.name)|e }}? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove {{ v.company or v.name }}">Remove</button></form>
   </div>
   {% endfor %}
-  </div>
-  <div>
-    <form class="card sticky" method="post" action="/vendors">
-      <input type="hidden" name="csrf_token" value="{{ csrf }}">
-      <h3>Add a vendor</h3>
-      <label for="name">Name</label><input id="name" name="name" required>
-      <label for="company">Company</label><input id="company" name="company">
-      <label for="trade">Trade</label>
-      <select id="trade" name="trade">{% for k, label in trades.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
-      <label for="email">Email</label><input id="email" name="email" type="email">
-      <label for="phone">Mobile</label><input id="phone" name="phone" type="tel">
-      <label for="prefers">Reach them by</label>
-      <select id="prefers" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select>
-      <label for="service_areas">Cities served</label><input id="service_areas" name="service_areas" placeholder="Alameda, Oakland, San Leandro">
-      <p class="small muted" style="margin:4px 0 0">Leave blank if they go anywhere. For a listing outside these cities, the coordinator skips them and finds someone local.</p>
-      <label class="check"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
-      <button class="btn" style="margin-top:12px;width:100%">Add vendor</button>
-    </form>
-  </div>
+  {{ add_form(trade, label, open_trade == trade) }}
+</section>
+{% endfor %}
+
+{% if empty %}
+<h2 style="margin-top:26px">{{ "No vendors yet for" if have else "Add your vendors" }}</h2>
+{% if not have %}<p class="small muted" style="margin-top:-6px">Add the people you already use for each kind of job. The coordinator asks them for quotes, and finds local ones for anything you leave empty.</p>{% endif %}
+<div class="tgrid">
+  {% for trade in empty %}{% set label = trades[trade] %}
+  <section class="card trade empty" id="trade-{{ trade }}">
+    <div class="thead"><h3>{{ plural(label) }}</h3></div>
+    {{ notes(trade) }}
+    {{ add_form(trade, label, open_trade == trade) }}
+  </section>
+  {% endfor %}
 </div>
+{% endif %}
+
+<style>
+.vhead{align-items:flex-end;gap:16px;margin-bottom:14px}
+@media(max-width:700px){.vhead{flex-direction:column;align-items:flex-start}}
+.trade{padding:14px 18px 10px;margin-top:14px;scroll-margin-top:84px}
+.trade h2{margin:0;font-size:20px}.trade h3{margin:0;font-size:16px}
+.tcount{font:600 12px system-ui;color:var(--soft);background:var(--sunk);border-radius:999px;padding:2px 8px;vertical-align:middle}
+.trade .vrow{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,220px) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.trade .vrow{border-bottom:0}.trade .vrow:first-of-type{margin-top:8px}
+.tnote{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0 4px}
+.vmain{min-width:0}
+@media(max-width:700px){.trade .vrow{grid-template-columns:auto minmax(0,1fr) auto}.trade .vcontact{grid-column:2;grid-row:2}}
+.addv{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
+.addv>summary{cursor:pointer;color:var(--accent);font-weight:600;list-style:none;padding:2px 0 4px}
+.addv>summary::-webkit-details-marker{display:none}
+.addv[open]>summary{color:var(--soft)}
+.addv-form .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+@media(max-width:600px){.addv-form .g2{grid-template-columns:minmax(0,1fr)}}
+.addv-foot{justify-content:space-between;gap:10px;margin:10px 0 4px;flex-wrap:wrap}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.tgrid .trade{margin-top:0}.trade.empty .addv{border-top:0;margin-top:0;padding-top:4px}
+.trade.empty:has(.addv[open]){grid-column:1/-1}
+</style>
 {% endblock %}

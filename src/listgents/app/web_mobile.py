@@ -88,7 +88,7 @@ def mount(app: FastAPI, *, render, svc, cfg, database) -> None:
             q = db.get(Quote, n.quote_id) if n.quote_id else None
             vm = db.get(VendorMessage, n.key.split(":", 1)[1]) if n.kind in ("backed_out", "price_change") else None
             still_booked = bool(task and q and task.vendor_id == q.vendor_id and task.status == "booked")
-            others = db.scalars(select(Vendor).where(Vendor.realtor_id == n.realtor_id,
+            others = db.scalars(select(Vendor).where(Vendor.realtor_id == n.realtor_id, Vendor.removed_at.is_(None),
                                                      Vendor.trade == task.trade)).all() if task and task.trade else []
             return render(request, "mobile_nudge.html", {
                 "n": n, "l": listing, "t": task, "vm": vm, "token": token, "still_booked": still_booked,

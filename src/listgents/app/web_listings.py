@@ -599,7 +599,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         quotes = db.scalars(select(Quote).where(Quote.task_id == task.id).order_by(Quote.amount.is_(None), Quote.amount)).all()
         vendors = {v.id: v for v in db.scalars(select(Vendor).where(Vendor.realtor_id == realtor.id))}
         asked = {q.vendor_id for q in quotes if q.status != "withdrawn"}
-        available = [v for v in vendors.values() if v.trade == task.trade and v.id not in asked]
+        available = [v for v in vendors.values() if v.trade == task.trade and v.id not in asked and not v.removed_at]
         available.sort(key=lambda v: (not co.serves(v, listing), not v.preferred, v.name))
         away_ids = {v.id for v in available if not co.serves(v, listing)}
         actions = db.scalars(select(Action).where(Action.task_id == task.id, Action.status == "pending")).all()
@@ -799,17 +799,26 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
 
     # --- vendors -----------------------------------------------------------------------------
     @app.get("/vendors", response_class=HTMLResponse)
-    def vendors_page(request: Request, ctx=Depends(current), saved: int = 0):
+    def vendors_page(request: Request, ctx=Depends(current), saved: int = 0, removed: str = "", added: str = "",
+                     open_trade: str = "", error: str = "", added_trade: str = ""):
         realtor, csrf, db = ctx
-        vendors = db.scalars(select(Vendor).where(Vendor.realtor_id == realtor.id)
+        vendors = db.scalars(select(Vendor).where(Vendor.realtor_id == realtor.id, Vendor.removed_at.is_(None))
                              .order_by(Vendor.trade, Vendor.preferred.desc(), Vendor.name)).all()
         jobs = dict(db.execute(select(CoordTask.vendor_id, func.count()).where(
             CoordTask.realtor_id == realtor.id, CoordTask.vendor_id.is_not(None)).group_by(CoordTask.vendor_id)).all())
         by_trade: dict[str, list[Vendor]] = {t: [] for t in co.TRADES}
         for v in vendors:
             by_trade.setdefault(v.trade, []).append(v)
+        gone = db.get(Vendor, removed) if removed else None
+        if gone is not None and (gone.realtor_id != realtor.id or not gone.removed_at):
+            gone = None
+        have = [t for t in co.TRADES if by_trade.get(t)]
+        empty = [t for t in co.TRADES if not by_trade.get(t)]
         return render(request, "vendors.html", {"realtor": realtor, "csrf": csrf, "by_trade": by_trade,
-                                                "trades": co.TRADES, "jobs": jobs, "saved": saved})
+                                                "trades": co.TRADES, "jobs": jobs, "saved": saved, "removed": gone,
+                                                "added": added, "open_trade": open_trade, "have": have, "empty": empty,
+                                                "total": len(vendors), "error": error,
+                                                "added_trade": added_trade or (gone.trade if gone else "")})
 
     @app.post("/vendors")
     def vendor_add(request: Request, ctx=Depends(current), csrf_token: str = Form(...), name: str = Form(...),
@@ -819,12 +828,45 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         check_csrf(request, csrf_token)
         if trade not in co.TRADES or not name.strip():
             raise HTTPException(status_code=400, detail="Name and trade are required.")
-        db.add(Vendor(realtor_id=realtor.id, name=name.strip(), company=company.strip() or None, trade=trade,
-                      email=email.strip().lower() or None, phone=e164(phone),
-                      prefers="sms" if prefers == "sms" else "email", preferred=bool(preferred),
-                      service_areas=co.parse_areas(service_areas) or None))
+        if not email.strip() and not phone.strip():
+            return back("/vendors", open_trade=trade, error="Add an email or a mobile number so the coordinator "
+                        "can reach them.")
+        v = Vendor(realtor_id=realtor.id, name=name.strip(), company=company.strip() or None, trade=trade,
+                   email=email.strip().lower() or None, phone=e164(phone),
+                   prefers="sms" if prefers == "sms" or not email.strip() else "email", preferred=bool(preferred),
+                   service_areas=co.parse_areas(service_areas) or None)
+        db.add(v)
         db.commit()
-        return RedirectResponse("/vendors?saved=1", status_code=303)
+        return RedirectResponse(f"/vendors?added={urlquote(v.company or v.name)}&added_trade={trade}#trade-{trade}",
+                                status_code=303)
+
+    @app.post("/vendors/{vendor_id}/remove")
+    def vendor_remove(request: Request, vendor_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
+        """Take a vendor off the list. They're never asked again; past quotes and jobs stay on the listings,
+        and drafts to them that never went out are dropped."""
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        v = own(db, Vendor, vendor_id, realtor)
+        v.removed_at = now()
+        dropped = 0
+        for a in db.scalars(select(Action).where(Action.vendor_id == v.id, Action.status == "pending")):
+            a.status = "dismissed"
+            dropped += 1
+        log_event(db, "vendor_removed", f"realtor:{realtor.id}", realtor.id, None, vendor_id=v.id,
+                  name=v.company or v.name, drafts_dropped=dropped)
+        db.commit()
+        return RedirectResponse(f"/vendors?removed={v.id}#trade-{v.trade}", status_code=303)
+
+    @app.post("/vendors/{vendor_id}/restore")
+    def vendor_restore(request: Request, vendor_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        v = own(db, Vendor, vendor_id, realtor)
+        v.removed_at = None
+        log_event(db, "vendor_restored", f"realtor:{realtor.id}", realtor.id, None, vendor_id=v.id)
+        db.commit()
+        return RedirectResponse(f"/vendors?added={urlquote(v.company or v.name)}&added_trade={v.trade}"
+                                f"#trade-{v.trade}", status_code=303)
 
     @app.post("/vendors/{vendor_id}/areas")
     def vendor_areas(request: Request, vendor_id: str, ctx=Depends(current), csrf_token: str = Form(...),

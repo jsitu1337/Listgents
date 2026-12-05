@@ -151,6 +151,7 @@ def import_vendors(db: Session, realtor_id: str, text: str, prefers_text: bool =
             existing.email = existing.email or r["email"]
             existing.phone = existing.phone or r["phone"]
             existing.service_areas = r["areas"] or existing.service_areas
+            existing.removed_at = None  # re-adding someone puts them back on the list
             result.updated.append(existing.company or existing.name)
             continue
         prefers = "sms" if (prefers_text and r["phone"]) or not r["email"] else "email"
