@@ -22,7 +22,7 @@ from listgents.app.db import Event, Realtor, log_event, now
 MIN_LENGTH = 10
 INVITE_TTL = 7 * 24 * 3600  # invite links last a week
 RESET_TTL = 60 * 60  # reset links last an hour
-LOCK_AFTER = 8  # failed sign-ins for one email ...
+LOCK_AFTER = 5  # failed sign-ins for one email ...
 LOCK_WINDOW = timedelta(minutes=15)  # ... within this window lock it for the rest of the window
 RESETS_PER_HOUR = 3
 
