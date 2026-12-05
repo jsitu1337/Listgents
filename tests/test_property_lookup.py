@@ -67,8 +67,10 @@ def test_quote_requests_describe_the_home():
     l = co.create_listing(s, alex, address="1418 Pacific Ave", city="Alameda", target_live=TODAY + timedelta(days=30),
                           scope={"paint"}, today=TODAY, draft_requests=False, beds=3, baths="2", sqft=1720,
                           lot_sqft=5000, year_built=1948, property_type="Single Family")
+    l.home_features = {"floorCount": 2}
     (a, *_) = co.draft_quote_requests(s, alex, task(s, l, "paint"), TODAY)
-    assert "About the home: 3 bed / 2 bath single-family home, 1,720 sq ft on a 5,000 sq ft lot, built 1948." in a.body
+    assert "About the home: 1,720 sq ft, 2 stories." in a.body  # a painter gets size, not the year built
+    assert "1948" not in a.body and "lot" not in a.body
     bare = co.create_listing(s, alex, address="9 Bare St", target_live=TODAY + timedelta(days=30),
                              scope={"paint"}, today=TODAY, draft_requests=False)
     (b, *_) = co.draft_quote_requests(s, alex, task(s, bare, "paint"), TODAY)
@@ -101,5 +103,24 @@ def test_lookup_route_and_form_save(tmp_path):
         assert (l.sqft, l.year_built, l.zip, l.facts_source, l.home_features) == (1720, 1948, "94501", "rentcast",
                                                                                   {"floorCount": 1})
         acts = s.scalars(select(Action).where(Action.listing_id == lid, Action.kind == "quote_request")).all()
-        assert acts and all("About the home: 3 bed / 2 bath" in a.body for a in acts)
+        by_trade = {}
+        for a in acts:
+            by_trade.setdefault(s.get(co.Vendor, a.vendor_id).trade, a.body)
+        assert "About the home: 1,720 sq ft, single story." in by_trade["painter"]
+        assert "About the home: 3 bed / 2 bath, 1,720 sq ft." in by_trade["cleaner"]
+        assert "About the home" not in by_trade["sign_installer"]
     assert "Built 1948" in c.get(f"/listings/{lid}").text
+
+
+def test_details_follow_the_trade():
+    from types import SimpleNamespace as NS
+
+    from listgents.app.property_data import details_for_trade
+    l = NS(beds=3, baths="2", sqft=1720, lot_sqft=5000, year_built=1948, property_type="Single Family",
+           home_features={"floorCount": 2, "roofType": "Composition"})
+    assert details_for_trade(l, "painter") == "1,720 sq ft, 2 stories"
+    assert details_for_trade(l, "landscaper") == "5,000 sq ft lot"
+    assert details_for_trade(l, "roofer") == "2 stories, composition roof, 1,720 sq ft, built 1948"
+    assert details_for_trade(l, "sign_installer") == ""
+    assert details_for_trade(NS(beds=None, baths=None, sqft=None, lot_sqft=None, year_built=None,
+                                property_type=None, home_features=None), "cleaner") == ""

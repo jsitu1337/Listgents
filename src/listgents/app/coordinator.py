@@ -358,9 +358,9 @@ def draft_quote_requests(db: Session, realtor: Realtor, task: CoordTask, today: 
     if not vendors:
         raise CoordError(f"No {TRADES.get(task.trade, task.trade).lower()} on your vendor list yet. Add one first.")
     s = compute(db, listing, today)
-    from listgents.app.property_data import summary as home_summary
+    from listgents.app.property_data import details_for_trade
 
-    about = home_summary(listing)
+    about = details_for_trade(listing, task.trade)  # only what this kind of vendor needs to price it
     home = f"About the home: {about[0].upper() + about[1:]}.\n\n" if about else ""
     actions = []
     for v in vendors:

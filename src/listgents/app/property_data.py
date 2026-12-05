@@ -159,3 +159,63 @@ class PropertyLookup:
         log_event(db, "property_lookup", f"realtor:{realtor_id}", realtor_id, None, query=query,
                   facts=facts.as_dict() if facts else {})
         return facts
+
+
+# What each kind of vendor needs to price the job. The agent's own notes on the task come first; these
+# only add the house facts that matter for that trade (a painter needs the size, not the year built).
+TRADE_FACTS = {
+    "painter": ("sqft", "stories"),
+    "cleaner": ("rooms", "sqft"),
+    "carpet_cleaner": ("beds", "sqft"),
+    "flooring": ("sqft",),
+    "landscaper": ("lot",),
+    "pressure_washer": ("lot", "stories"),
+    "window_washer": ("sqft", "stories"),
+    "stager": ("kind", "rooms", "sqft"),
+    "photographer": ("kind", "rooms", "sqft", "lot"),
+    "inspector": ("kind", "rooms", "sqft", "year"),
+    "pest_inspector": ("kind", "sqft", "year", "foundation"),
+    "roofer": ("stories", "roof", "sqft", "year"),
+    "plumber": ("baths", "year"),
+    "electrician": ("sqft", "year"),
+    "handyman": ("kind", "sqft"),
+}
+
+
+def details_for_trade(listing, trade: str | None) -> str:
+    """The house facts one vendor needs, e.g. '1,720 sq ft, 2 stories' for a painter; '' when none apply."""
+    keys = TRADE_FACTS.get(trade or "", ())
+    if not keys:
+        return ""
+    g = lambda k: getattr(listing, k, None)  # noqa: E731
+    feats = g("home_features") or {}
+    kind = {"Single Family": "single-family home", "Condo": "condo", "Townhouse": "townhouse",
+            "Multi-Family": "multi-family building", "Manufactured": "manufactured home"}.get(g("property_type") or "")
+    out = []
+    for k in keys:
+        if k == "kind" and kind:
+            out.append(kind)
+        elif k == "rooms" and (g("beds") or g("baths")):
+            out.append(" / ".join(x for x in (f"{g('beds')} bed" if g("beds") else "",
+                                               f"{g('baths')} bath" if g("baths") else "") if x))
+        elif k == "beds" and g("beds"):
+            out.append(f"{g('beds')} bedrooms")
+        elif k == "baths" and g("baths"):
+            out.append(f"{g('baths')} bathrooms")
+        elif k == "sqft" and g("sqft"):
+            out.append(f"{g('sqft'):,} sq ft")
+        elif k == "lot" and g("lot_sqft"):
+            out.append(f"{g('lot_sqft'):,} sq ft lot")
+        elif k == "stories" and feats.get("floorCount"):
+            n = feats["floorCount"]
+            out.append("single story" if n == 1 else f"{n} stories")
+        elif k == "year" and g("year_built"):
+            out.append(f"built {g('year_built')}")
+        elif k == "roof" and feats.get("roofType"):
+            out.append(f"{feats['roofType'].lower()} roof")
+        elif k == "foundation" and feats.get("foundationType"):
+            out.append(f"{feats['foundationType'].lower()} foundation")
+    # "3 bed / 2 bath single-family home" reads better than "single-family home, 3 bed / 2 bath"
+    if len(out) >= 2 and kind and out[0] == kind and "bed" in out[1]:
+        out = [f"{out[1]} {kind}"] + out[2:]
+    return ", ".join(out)
