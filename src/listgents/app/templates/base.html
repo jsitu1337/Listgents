@@ -247,8 +247,8 @@ main.m{padding-top:14px}
     <a href="/actions" class="{{ 'on' if p.startswith('/actions') }}">Needs you{% if needs_count %} <span class="count">{{ needs_count }}</span>{% endif %}</a>
     <a href="/vendors" class="{{ 'on' if p.startswith('/vendors') }}">Vendors</a>
     <a href="/rules" class="{{ 'on' if p.startswith('/rules') }}">Rules</a>
-    <a href="/inbox" class="{{ 'on' if p.startswith('/inbox') or p.startswith('/i/') }}">Leads{% if leads_count %} <span class="count">{{ leads_count }}</span>{% endif %}</a>
-    <a href="/briefing" class="{{ 'on' if p.startswith('/briefing') }}">Briefing</a>
+    {% if cfg.leads_enabled %}<a href="/inbox" class="{{ 'on' if p.startswith('/inbox') or p.startswith('/i/') }}">Leads{% if leads_count %} <span class="count">{{ leads_count }}</span>{% endif %}</a>
+    <a href="/briefing" class="{{ 'on' if p.startswith('/briefing') }}">Briefing</a>{% endif %}
     {% if cfg.dev_mode %}<a href="/dev" class="{{ 'on' if p.startswith('/dev') }}">Dev</a>{% endif %}
   </nav>
   <details class="who me">
