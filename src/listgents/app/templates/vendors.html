@@ -32,7 +32,7 @@
   <a class="btn ghost small" href="/onboarding/vendors">Paste a list or upload a spreadsheet</a>
 </div>
 
-{% if error %}<div class="err">{{ error }}</div>{% endif %}
+{% if error and not edit_id %}<div class="err">{{ error }}</div>{% endif %}
 {% if saved == 2 %}<div class="notice">Cities saved.</div>{% endif %}
 {% macro notes(trade) %}
 {% if removed and removed.trade == trade %}
@@ -40,6 +40,7 @@
   <form method="post" action="/vendors/{{ removed.id }}/restore"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost small" type="submit">Undo</button></form></div>
 {% endif %}
 {% if added and added_trade == trade %}<div class="notice tnote">Added {{ added }}.</div>{% endif %}
+{% if updated and added_trade == trade %}<div class="notice tnote">Saved changes to {{ updated }}.</div>{% endif %}
 {% endmacro %}
 
 {% for trade in have %}{% set label = trades[trade] %}{% set vs = by_trade[trade] %}
@@ -51,14 +52,31 @@
     <form method="post" action="/vendors/{{ v.id }}/preferred"><input type="hidden" name="csrf_token" value="{{ csrf }}">
       <button class="star {{ 'on' if v.preferred }}" title="{{ 'Preferred: asked first' if v.preferred else 'Mark preferred' }}" aria-label="Toggle preferred">★</button></form>
     <div class="vmain"><b>{{ v.company or v.name }}</b><div class="small muted">{% if v.company and v.company != v.name %}{{ v.name }} · {% endif %}prefers {{ "texts" if v.prefers == "sms" else "email" }}{% if jobs.get(v.id) %} · {{ jobs[v.id] }} job{{ 's' if jobs[v.id] > 1 }}{% endif %}</div>
-      <details class="areas"><summary class="small">{% if v.service_areas %}Works in {{ v.service_areas|join(", ") }}{% else %}<span class="muted">Works anywhere</span> · set cities{% endif %}</summary>
-        <form method="post" action="/vendors/{{ v.id }}/areas" class="row areas-form"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-          <input name="service_areas" value="{{ (v.service_areas or [])|join(', ') }}" placeholder="Alameda, Oakland, San Leandro" aria-label="Cities served">
-          <button class="btn small" type="submit">Save</button></form></details></div>
+      <div class="small {{ '' if v.service_areas else 'muted' }}">{% if v.service_areas %}Works in {{ v.service_areas|join(", ") }}{% else %}Works anywhere{% endif %}</div></div>
     <div class="small muted vcontact">{{ v.email or "" }}{% if v.email and v.phone %}<br>{% endif %}{{ v.phone|phone if v.phone else "" }}</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="{{ 'true' if edit_id == v.id else 'false' }}" aria-controls="edit-{{ v.id }}" onclick="const f=document.getElementById('edit-{{ v.id }}');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
     <form method="post" action="/vendors/{{ v.id }}/remove" onsubmit="return confirm('Remove {{ (v.company or v.name)|e }}? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="{{ csrf }}">
       <button class="btn ghost small danger" type="submit" aria-label="Remove {{ v.company or v.name }}">Remove</button></form>
+    </div>
   </div>
+  <form method="post" action="/vendors/{{ v.id }}/edit" class="vedit" id="edit-{{ v.id }}" {{ '' if edit_id == v.id else 'hidden' }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    {% if error and edit_id == v.id %}<div class="err" style="margin:0 0 8px">{{ error }}</div>{% endif %}
+    <div class="g2">
+      <div><label for="en-{{ v.id }}">Contact name</label><input id="en-{{ v.id }}" name="name" required value="{{ v.name }}"></div>
+      <div><label for="ec-{{ v.id }}">Company</label><input id="ec-{{ v.id }}" name="company" value="{{ v.company or '' }}"></div>
+      <div><label for="ee-{{ v.id }}">Email</label><input id="ee-{{ v.id }}" name="email" type="email" value="{{ v.email or '' }}"></div>
+      <div><label for="ep-{{ v.id }}">Mobile</label><input id="ep-{{ v.id }}" name="phone" type="tel" value="{{ v.phone|phone if v.phone else '' }}"></div>
+      <div><label for="er-{{ v.id }}">Reach them by</label><select id="er-{{ v.id }}" name="prefers"><option value="email" {{ 'selected' if v.prefers != 'sms' }}>Email</option><option value="sms" {{ 'selected' if v.prefers == 'sms' }}>Text</option></select></div>
+      <div><label for="et-{{ v.id }}">Trade</label><select id="et-{{ v.id }}" name="trade">{% for k, lab in trades.items() %}<option value="{{ k }}" {{ 'selected' if k == v.trade }}>{{ lab }}</option>{% endfor %}</select></div>
+      <div class="span2"><label for="ea-{{ v.id }}">Cities served</label><input id="ea-{{ v.id }}" name="service_areas" value="{{ (v.service_areas or [])|join(', ') }}" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" {{ 'checked' if v.preferred }}> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
   {% endfor %}
   {{ add_form(trade, label, open_trade == trade) }}
 </section>
@@ -87,14 +105,16 @@
 .trade .vrow{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,220px) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .trade .vrow{border-bottom:0}.trade .vrow:first-of-type{margin-top:8px}
 .tnote{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0 4px}
-.vmain{min-width:0}
+.vmain{min-width:0}.vact{display:flex;gap:6px;flex:none}.vact form{margin:0}
+.vedit{background:var(--sunk);border-radius:10px;padding:12px 14px;margin:0 0 10px}
+.vedit .span2{grid-column:1/-1}
 @media(max-width:700px){.trade .vrow{grid-template-columns:auto minmax(0,1fr) auto}.trade .vcontact{grid-column:2;grid-row:2}}
 .addv{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
 .addv>summary{cursor:pointer;color:var(--accent);font-weight:600;list-style:none;padding:2px 0 4px}
 .addv>summary::-webkit-details-marker{display:none}
 .addv[open]>summary{color:var(--soft)}
-.addv-form .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
-@media(max-width:600px){.addv-form .g2{grid-template-columns:minmax(0,1fr)}}
+.addv-form .g2,.vedit .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+@media(max-width:600px){.addv-form .g2,.vedit .g2{grid-template-columns:minmax(0,1fr)}}
 .addv-foot{justify-content:space-between;gap:10px;margin:10px 0 4px;flex-wrap:wrap}
 .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .tgrid .trade{margin-top:0}.trade.empty .addv{border-top:0;margin-top:0;padding-top:4px}

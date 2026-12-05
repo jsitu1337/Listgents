@@ -800,7 +800,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
     # --- vendors -----------------------------------------------------------------------------
     @app.get("/vendors", response_class=HTMLResponse)
     def vendors_page(request: Request, ctx=Depends(current), saved: int = 0, removed: str = "", added: str = "",
-                     open_trade: str = "", error: str = "", added_trade: str = ""):
+                     open_trade: str = "", error: str = "", added_trade: str = "", updated: str = "",
+                     edit: str = ""):
         realtor, csrf, db = ctx
         vendors = db.scalars(select(Vendor).where(Vendor.realtor_id == realtor.id, Vendor.removed_at.is_(None))
                              .order_by(Vendor.trade, Vendor.preferred.desc(), Vendor.name)).all()
@@ -818,7 +819,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
                                                 "trades": co.TRADES, "jobs": jobs, "saved": saved, "removed": gone,
                                                 "added": added, "open_trade": open_trade, "have": have, "empty": empty,
                                                 "total": len(vendors), "error": error,
-                                                "added_trade": added_trade or (gone.trade if gone else "")})
+                                                "added_trade": added_trade or (gone.trade if gone else ""),
+                                                "updated": updated, "edit_id": edit})
 
     @app.post("/vendors")
     def vendor_add(request: Request, ctx=Depends(current), csrf_token: str = Form(...), name: str = Form(...),
@@ -839,6 +841,31 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         db.commit()
         return RedirectResponse(f"/vendors?added={urlquote(v.company or v.name)}&added_trade={trade}#trade-{trade}",
                                 status_code=303)
+
+    @app.post("/vendors/{vendor_id}/edit")
+    def vendor_edit(request: Request, vendor_id: str, ctx=Depends(current), csrf_token: str = Form(...),
+                    name: str = Form(...), company: str = Form(""), trade: str = Form(...), email: str = Form(""),
+                    phone: str = Form(""), prefers: str = Form("email"), service_areas: str = Form(""),
+                    preferred: str = Form("")):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        v = own(db, Vendor, vendor_id, realtor)
+        if trade not in co.TRADES or not name.strip():
+            return back("/vendors", edit=v.id, error="Name and trade are required.")
+        if not email.strip() and not phone.strip():
+            return back("/vendors", edit=v.id, error="Keep an email or a mobile number so the coordinator can "
+                        "reach them.")
+        before = {"trade": v.trade, "email": v.email, "phone": v.phone}
+        v.name, v.company, v.trade = name.strip(), company.strip() or None, trade
+        v.email, v.phone = email.strip().lower() or None, e164(phone)
+        v.prefers = "sms" if (prefers == "sms" and v.phone) or not v.email else "email"
+        v.service_areas = co.parse_areas(service_areas) or None
+        v.preferred = bool(preferred)
+        log_event(db, "vendor_edited", f"realtor:{realtor.id}", realtor.id, None, vendor_id=v.id,
+                  changed=[k for k, old in before.items() if getattr(v, k) != old])
+        db.commit()
+        return RedirectResponse(f"/vendors?updated={urlquote(v.company or v.name)}&added_trade={v.trade}"
+                                f"#trade-{v.trade}", status_code=303)
 
     @app.post("/vendors/{vendor_id}/remove")
     def vendor_remove(request: Request, vendor_id: str, ctx=Depends(current), csrf_token: str = Form(...)):

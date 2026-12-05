@@ -77,3 +77,31 @@ def test_cannot_remove_someone_elses_vendor(tmp_path):
         s.commit()
         vid = v.id
     assert c.post(f"/vendors/{vid}/remove", data={"csrf_token": token}).status_code == 404
+
+
+def test_edit_a_vendor(tmp_path):
+    app, c, token = make_client(tmp_path)
+    with app.state.db.session() as s:
+        alex = s.scalar(select(co.Realtor).where(co.Realtor.email == "alex@example.com"))
+        v = s.scalars(select(Vendor).where(Vendor.realtor_id == alex.id, Vendor.trade == "painter")).first()
+        vid = v.id
+    assert f'id="edit-{vid}"' in c.get("/vendors").text
+    r = c.post(f"/vendors/{vid}/edit", data={"csrf_token": token, "name": "Luis O.", "company": "Ortega & Sons",
+                                             "trade": "handyman", "email": "LUIS@ortega.test", "phone": "510 555 0111",
+                                             "prefers": "sms", "service_areas": "Alameda, Oakland",
+                                             "preferred": "1"})
+    assert "Saved changes to Ortega &amp; Sons." in r.text
+    with app.state.db.session() as s:
+        v = s.get(Vendor, vid)
+        assert (v.name, v.company, v.trade, v.email, v.phone, v.prefers, v.service_areas, v.preferred) == (
+            "Luis O.", "Ortega & Sons", "handyman", "luis@ortega.test", "+15105550111", "sms",
+            ["Alameda", "Oakland"], True)
+    r = c.post(f"/vendors/{vid}/edit", data={"csrf_token": token, "name": "Luis O.", "trade": "handyman",
+                                             "email": "", "phone": ""})
+    assert "Keep an email or a mobile number" in r.text and f'id="edit-{vid}" ' in r.text
+    with app.state.db.session() as s:
+        assert s.get(Vendor, vid).email == "luis@ortega.test"  # unchanged
+    r = c.post(f"/vendors/{vid}/edit", data={"csrf_token": token, "name": "X", "trade": "handyman",
+                                             "email": "only@email.test", "prefers": "sms"})
+    with app.state.db.session() as s:
+        assert s.get(Vendor, vid).prefers == "email"  # no phone left, so email
