@@ -14,7 +14,14 @@
     <h1 style="margin-bottom:2px">{{ l.address }}</h1>
     <div class="muted">{{ l.city or "" }}{% if l.list_price %} · ${{ "{:,}".format(l.list_price) }}{% endif %}{% if l.beds %} · {{ l.beds }} bd{% endif %}{% if l.baths %} · {{ l.baths }} ba{% endif %}{% if l.sqft %} · {{ "{:,}".format(l.sqft) }} sqft{% endif %}{% if l.lot_sqft %} · {{ "{:,}".format(l.lot_sqft) }} sqft lot{% endif %}{% if l.year_built %} · Built {{ l.year_built }}{% endif %}{% if l.seller_name %} · Seller: {{ l.seller_name }}{% endif %}</div>
   </div>
-  <form method="post" action="/listings/{{ l.id }}/stage" class="row">
+  <div class="lhead-side">
+  {% if l.stage in ('signed','prep') and not l.paused_at %}
+    <form method="post" action="/listings/{{ l.id }}/pause" onsubmit="return confirm('Pause the coordinator for this listing? Nothing will go out on its own until you resume.')">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="btn ghost small" type="submit" title="Stop automatic messages, follow-ups and bookings for this listing">Pause coordinator</button>
+  </form>
+  {% endif %}
+  <form method="post" action="/listings/{{ l.id }}/stage" class="row lhead-stage">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
     <label for="stage" class="small" style="margin:0">Stage</label>
     <select id="stage" name="stage" style="width:auto" onchange="this.form.submit()">
@@ -22,12 +29,7 @@
     </select>
     <noscript><button class="btn small ghost">Save</button></noscript>
   </form>
-  {% if l.stage in ('signed','prep') and not l.paused_at %}
-  <form method="post" action="/listings/{{ l.id }}/pause" onsubmit="return confirm('Pause the coordinator for this listing? Nothing will go out on its own until you resume.')">
-    <input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <button class="btn ghost small" type="submit" title="Stop automatic messages, follow-ups and bookings for this listing">Pause coordinator</button>
-  </form>
-  {% endif %}
+  </div>
 </div>
 
 {% set h = s.health if l.stage in ('signed','prep') else 'done' %}
