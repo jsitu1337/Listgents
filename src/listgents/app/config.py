@@ -78,6 +78,10 @@ class AppConfig:
 
     # --- Follow Up Boss (system registration, per-realtor keys live in the DB)
     followupboss_system: str = ""
+    # Lead response (Leads inbox, Briefing, Follow Up Boss). Off for the listing-coordinator pilot; the
+    # code stays so it can come back. Defaults on here so older tests keep covering it; from_env reads
+    # LEADS_ENABLED, which is off unless set.
+    leads_enabled: bool = True
     followupboss_system_key: str = ""
 
     warnings: list[str] = field(default_factory=list)
@@ -111,6 +115,7 @@ class AppConfig:
             postmark_inbound_address=_env("POSTMARK_INBOUND_ADDRESS"),
             default_from_email=_env("DEFAULT_FROM_EMAIL"),
             resend_api_key=_env("RESEND_API_KEY"),
+            leads_enabled=_env("LEADS_ENABLED", "false").lower() in ("1", "true", "yes", "on"),
             resend_webhook_secret=_env("RESEND_WEBHOOK_SECRET"),
             resend_inbound_address=_env("RESEND_INBOUND_ADDRESS"),
             notify_email=_env("NOTIFY_EMAIL"),
@@ -172,7 +177,7 @@ class AppConfig:
 
     def integration_status(self) -> list[dict]:
         return [
-            {"name": "Claude (triage and drafting)", "live": self.llm_live,
+            {"name": "Claude (reading replies and drafting)", "live": self.llm_live,
              "dummy": "Rule-based mock model, no API calls", "needs": "ANTHROPIC_API_KEY"},
             {"name": f"Email sending ({'Resend' if self.resend_api_key else 'Postmark'})", "live": self.email_send_live,
              "dummy": "Logged to the outbox, not sent", "needs": "RESEND_API_KEY, DEFAULT_FROM_EMAIL"},
@@ -182,9 +187,9 @@ class AppConfig:
              "dummy": "Accepted without auth (dev mode only)", "needs": "RESEND_WEBHOOK_SECRET"},
             {"name": "Inbound text webhook signature", "live": self.twilio_webhook_auth,
              "dummy": "Accepted without signature (dev mode only)", "needs": "TWILIO_AUTH_TOKEN"},
-            {"name": "Follow Up Boss system headers", "live": bool(self.followupboss_system),
-             "dummy": "CRM data comes from the local database", "needs": "FOLLOWUPBOSS_SYSTEM, FOLLOWUPBOSS_SYSTEM_KEY"},
-        ]
+        ] + ([{"name": "Follow Up Boss system headers", "live": bool(self.followupboss_system),
+               "dummy": "CRM data comes from the local database", "needs": "FOLLOWUPBOSS_SYSTEM, FOLLOWUPBOSS_SYSTEM_KEY"}]
+             if self.leads_enabled else [])
 
     def inbound_address_for(self, mailbox_hash: str) -> str:
         if not self.inbound_address or "@" not in self.inbound_address:

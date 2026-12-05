@@ -8,6 +8,7 @@
 <form method="post" action="/settings">
 <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
+{% if cfg.leads_enabled %}
 <div class="card">
   <h2 style="margin-top:0">Replies</h2>
   <label><input type="radio" name="mode" value="draft_only" style="width:auto" {{ 'checked' if realtor.mode == 'draft_only' }}> Draft only: every reply waits for me</label>
@@ -15,18 +16,25 @@
   <label for="ai_disclosure">Line added to auto-sent replies</label>
   <input id="ai_disclosure" name="ai_disclosure" value="{{ realtor.ai_disclosure or '' }}">
 </div>
+{% endif %}
 
 <div class="card">
+  {% if cfg.leads_enabled %}
   <h2 style="margin-top:0">Where leads come in and replies go out</h2>
   <label>Forward lead emails to</label>
   <div class="msg">{{ forward_to }}</div>
   <p class="small muted">Set this as the lead email in Zillow Premier Agent and the Realtor.com dashboard, or add a forwarding rule in your inbox.</p>
-  <label for="sms_number">Business text number (Twilio)</label><input id="sms_number" name="sms_number" value="{{ channels.get('sms_number', '') }}" placeholder="+15105550199">
-  <label for="email_from">Send email replies from</label>
+  {% else %}
+  <h2 style="margin-top:0">How Listgents reaches your vendors</h2>
+  <p class="small muted">Vendors get texts from your Listgents number and emails in your name. Their replies come back here so Listgents can read quotes and dates.</p>
+  {% endif %}
+  <label for="sms_number">Your Listgents text number</label><input id="sms_number" name="sms_number" value="{{ channels.get('sms_number', '') }}" placeholder="+15105550199">
+  <label for="email_from">Send vendor emails from</label>
   <input id="email_from" name="email_from" type="email" value="{{ channels.get('email_from', '') }}" placeholder="you@yourdomain.com">
-  <p class="small muted">Must be a verified sender in Postmark (add its DNS records once). Replies go back to your login email.</p>
+  <p class="small muted">Leave blank to send as "{{ realtor.name }} via Listgents". An address on your own domain only works once that domain is verified for sending; until then Listgents sends in your name from its own address. Vendor replies still come back to Listgents.</p>
 </div>
 
+{% if cfg.leads_enabled %}
 <div class="card">
   <h2 style="margin-top:0">CRM</h2>
   <label for="crm_kind">Where your contacts live</label>
@@ -38,12 +46,13 @@
   <input id="crm_api_key" name="crm_api_key" type="password" autocomplete="off" placeholder="{{ 'Leave blank to keep the saved key' if key_mask else 'Admin → API in Follow Up Boss' }}">
   {% if crm and crm.kind == 'followupboss' and not cfg.followupboss_system %}<p class="small err">Follow Up Boss is selected, but the app's FOLLOWUPBOSS_SYSTEM setting is blank, so contacts still come from Listgents.</p>{% endif %}
 </div>
+{% endif %}
 
 <button class="btn" type="submit">Save settings</button>
 </form>
 
 <div class="card" style="margin-top:16px">
   <h2 style="margin-top:0">Webhook addresses (for setup)</h2>
-  <dl class="kv small"><dt>Postmark inbound</dt><dd>{{ email_webhook }}</dd><dt>Twilio incoming text</dt><dd>{{ sms_webhook }}</dd></dl>
+  <dl class="kv small"><dt>Inbound email</dt><dd>{{ email_webhook }}</dd><dt>Twilio incoming text</dt><dd>{{ sms_webhook }}</dd></dl>
 </div>
 {% endblock %}

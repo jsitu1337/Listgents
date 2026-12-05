@@ -139,8 +139,9 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
                         VendorMessage.realtor_id == rid, VendorMessage.status == "review")) or 0) + (s.scalar(
                     select(func.count()).select_from(Nudge).where(
                         Nudge.realtor_id == rid, Nudge.audience == "realtor", Nudge.status == "open")) or 0)
-                base["leads_count"] = s.scalar(select(func.count()).select_from(InquiryRow).where(
-                    InquiryRow.realtor_id == rid, InquiryRow.status == "pending")) or 0
+                if cfg.leads_enabled:
+                    base["leads_count"] = s.scalar(select(func.count()).select_from(InquiryRow).where(
+                        InquiryRow.realtor_id == rid, InquiryRow.status == "pending")) or 0
         return TEMPLATES.TemplateResponse(request, name, {**base, **ctx}, status_code=status_code)
 
     # --- sessions ------------------------------------------------------------
@@ -184,6 +185,32 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         return {"ok": True, "dev_mode": cfg.dev_mode, "queued_jobs": queued,
                 "integrations": {i["name"]: ("live" if i["live"] else "dummy") for i in cfg.integration_status()}}
 
+    def notify_unmatched(db, result) -> None:
+        """With leads off, someone who isn't a vendor wrote to the agent's Listgents number or address:
+        pass it on by email so nothing is lost. Vendor replies never come through here."""
+        if result.status != "unmatched" or not result.realtor_id:
+            return
+        realtor = db.get(Realtor, result.realtor_id)
+        if realtor is None or not realtor.email:
+            return
+        who = pretty_phone(result.sender) if (result.sender or "").startswith("+") else (result.sender or "someone")
+        where = "text to your Listgents number" if (result.sender or "").startswith("+") else "email to Listgents"
+        body = (f"New {where} from {who}. They aren't one of your vendors, so Listgents didn't act on it.\n\n"
+                + (f"Subject: {result.subject}\n" if result.subject else "")
+                + f"\"{(result.text or '').strip()[:1500]}\"\n\n"
+                "If they should be a vendor, add them on the Vendors page and their next message will be read as a reply.\n"
+                f"{cfg.app_base_url}/vendors")
+        svc.outbox.send(db, realtor, Outgoing("email", realtor.email, body, f"New message from {who}"),
+                        purpose="unmatched_alert")
+        db.commit()
+
+    @app.middleware("http")
+    async def leads_off(request: Request, call_next):
+        # The lead-response pages are parked for the listing-coordinator pilot.
+        if not cfg.leads_enabled and request.url.path.startswith(("/inbox", "/i/", "/briefing")):
+            return RedirectResponse("/listings", status_code=303)
+        return await call_next(request)
+
     # --- webhooks ------------------------------------------------------------
     @app.post("/webhooks/postmark/inbound")
     async def postmark_inbound(request: Request, db=Depends(get_db)):
@@ -198,7 +225,8 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
             payload = await request.json()
         except Exception:
             raise HTTPException(status_code=400, detail="Expected JSON.")
-        result = ingest_postmark(db, payload)
+        result = ingest_postmark(db, payload, create_leads=cfg.leads_enabled)
+        notify_unmatched(db, result)
         # Always 200 for handled cases so Postmark doesn't retry a duplicate or an unknown address.
         return {"ok": True, "status": result.status, "inquiry_id": result.inquiry_id}
 
@@ -229,7 +257,9 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
                 raise HTTPException(status_code=502, detail="Could not fetch the email from Resend.")
         else:  # dev mode without a key: use what the event carries
             email = {**data, "id": data.get("email_id")}
-        result = ingest_postmark(db, resend_email.to_inbound_payload(email, cfg.inbound_address), provider="resend")
+        result = ingest_postmark(db, resend_email.to_inbound_payload(email, cfg.inbound_address), provider="resend",
+                                 create_leads=cfg.leads_enabled)
+        notify_unmatched(db, result)
         return {"ok": True, "status": result.status, "inquiry_id": result.inquiry_id}
 
     @app.post("/webhooks/twilio/sms")
@@ -241,7 +271,8 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
                 raise HTTPException(status_code=403)
         elif not cfg.dev_mode:
             raise HTTPException(status_code=403, detail="Twilio signature checking is not configured.")
-        result = ingest_twilio(db, form)
+        result = ingest_twilio(db, form, create_leads=cfg.leads_enabled)
+        notify_unmatched(db, result)
         reply = ""
         if result.status == "help":
             realtor = db.get(Realtor, result.realtor_id)
@@ -363,8 +394,9 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
                       crm_kind: str = Form("local"), crm_api_key: str = Form("")):
         realtor, _, db = ctx
         check_csrf(request, csrf_token)
-        realtor.ai_disclosure = ai_disclosure.strip()
-        realtor.mode = mode if mode in ("draft_only", "auto_safe") else "draft_only"
+        if cfg.leads_enabled:
+            realtor.ai_disclosure = ai_disclosure.strip()
+            realtor.mode = mode if mode in ("draft_only", "auto_safe") else "draft_only"
         for kind, value in (("email_from", email_from.strip().lower()), ("sms_number", e164(sms_number))):
             ch = db.scalar(select(Channel).where(Channel.realtor_id == realtor.id, Channel.kind == kind))
             if value:
@@ -379,13 +411,15 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
             elif ch:
                 db.delete(ch)
         crm = db.scalar(select(CrmConnection).where(CrmConnection.realtor_id == realtor.id))
-        if crm is None:
-            crm = CrmConnection(realtor_id=realtor.id)
-            db.add(crm)
-        crm.kind = crm_kind if crm_kind in ("local", "followupboss") else "local"
-        if crm_api_key.strip():
-            crm.api_key_encrypted = sec.encrypt(cfg.app_secret, crm_api_key.strip())
-        log_event(db, "settings_saved", f"realtor:{realtor.id}", realtor.id, None, mode=realtor.mode, crm=crm.kind)
+        if cfg.leads_enabled:
+            if crm is None:
+                crm = CrmConnection(realtor_id=realtor.id)
+                db.add(crm)
+            crm.kind = crm_kind if crm_kind in ("local", "followupboss") else "local"
+            if crm_api_key.strip():
+                crm.api_key_encrypted = sec.encrypt(cfg.app_secret, crm_api_key.strip())
+        log_event(db, "settings_saved", f"realtor:{realtor.id}", realtor.id, None, mode=realtor.mode,
+                  crm=crm.kind if crm else None)
         db.commit()
         return RedirectResponse("/settings?saved=1", status_code=303)
 
@@ -482,6 +516,14 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
     mount_account(app, current=current, render=render, check_csrf=check_csrf, cfg=cfg, svc=svc, database=database)
     mount_mobile(app, render=render, svc=svc, cfg=cfg, database=database)
     return app
+
+
+def pretty_phone(e164_number: str | None) -> str:
+    """+15105550199 -> (510) 555-0199; anything else comes back as given."""
+    n = e164_number or ""
+    if n.startswith("+1") and len(n) == 12 and n[2:].isdigit():
+        return f"({n[2:5]}) {n[5:8]}-{n[8:]}"
+    return n
 
 
 def twilio_signature_ok(auth_token: str, url: str, params: dict, signature: str) -> bool:

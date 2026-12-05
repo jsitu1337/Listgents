@@ -33,10 +33,21 @@ _FWD_MARKERS = re.compile(
 
 @dataclass
 class IngestResult:
-    status: str  # created | vendor_reply | duplicate | unknown_realtor | opt_out | opt_in | help | ignored
+    status: str  # created | vendor_reply | unmatched | duplicate | unknown_realtor | opt_out | opt_in | help | ignored
     inquiry_id: str | None = None
     realtor_id: str | None = None
     vendor_message_id: str | None = None
+    sender: str | None = None  # for "unmatched": who wrote, and what they said
+    text: str | None = None
+    subject: str | None = None
+
+
+def _unmatched(db: Session, realtor: Realtor, channel: str, sender: str, text: str, subject: str = "") -> IngestResult:
+    """Someone who isn't one of the agent's vendors wrote in. With leads off, we just tell the agent."""
+    log_event(db, "inbound_unmatched", "webhook", realtor.id, None, channel=channel, sender=sender,
+              preview=(text or "")[:200])
+    db.commit()
+    return IngestResult("unmatched", realtor_id=realtor.id, sender=sender, text=text, subject=subject)
 
 
 def html_to_text(s: str) -> str:
@@ -125,7 +136,7 @@ def _received_at(date_header: str | None) -> datetime:
     return now()
 
 
-def ingest_postmark(db: Session, payload: dict, provider: str = "postmark") -> IngestResult:
+def ingest_postmark(db: Session, payload: dict, provider: str = "postmark", create_leads: bool = True) -> IngestResult:
     """Postmark inbound webhook JSON -> inquiry. The realtor is found by the address's +hash."""
     mailbox_hash = payload.get("MailboxHash") or next(
         (t.get("MailboxHash") for t in payload.get("ToFull") or [] if t.get("MailboxHash")), None)
@@ -170,6 +181,8 @@ def ingest_postmark(db: Session, payload: dict, provider: str = "postmark") -> I
             db.commit()
             return IngestResult("ignored", realtor_id=realtor.id)
 
+    if not create_leads:
+        return _unmatched(db, realtor, "email", from_addr, vi.strip_quoted(body), subject)
     inq = parse_email(RawEmail(from_addr=from_addr, subject=subject, body=body,
                                received_at=_received_at(payload.get("Date")), reply_to=reply_to))
     row = _store_inquiry(db, realtor, raw, inq)
@@ -177,7 +190,7 @@ def ingest_postmark(db: Session, payload: dict, provider: str = "postmark") -> I
     return IngestResult("created", row.id, realtor.id)
 
 
-def ingest_twilio(db: Session, form: dict, provider: str = "twilio") -> IngestResult:
+def ingest_twilio(db: Session, form: dict, provider: str = "twilio", create_leads: bool = True) -> IngestResult:
     """Twilio incoming SMS webhook form -> inquiry. The realtor is found by the number texted."""
     to = e164(form.get("To"))
     sender = e164(form.get("From")) or form.get("From", "")
@@ -215,6 +228,8 @@ def ingest_twilio(db: Session, form: dict, provider: str = "twilio") -> IngestRe
         vm = vi.store_reply(db, realtor, raw, vendor, "sms", body)
         db.commit()
         return IngestResult("vendor_reply", realtor_id=realtor.id, vendor_message_id=vm.id)
+    if not create_leads:
+        return _unmatched(db, realtor, "sms", sender, body)
     inq = parse_sms(RawSMS(from_number=sender, body=body, received_at=now()))
     row = _store_inquiry(db, realtor, raw, inq)
     db.commit()
