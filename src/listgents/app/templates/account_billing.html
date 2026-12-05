@@ -6,7 +6,23 @@
 .stats div{background:var(--sunk);border-radius:10px;padding:10px 12px}.stats b{display:block;font:600 22px/1.2 var(--serif)}
 .bill td,.bill th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
 .bill th{color:var(--soft);font-weight:600;font-size:12.5px}.bill tr:last-child td{border-bottom:0}
-.bill{width:100%;border-collapse:collapse}
+.bill{width:100%;border-collapse:collapse}.bill .num{text-align:right;white-space:nowrap}
+.cards{margin-top:14px;border:1px solid var(--line);border-radius:12px}
+.cardrow{display:flex;align-items:center;gap:14px;padding:14px 16px;border-top:1px solid var(--line)}
+.cardrow:first-child{border-top:0}
+.cbrand{flex:none;width:44px;height:30px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font:800 11px/1 system-ui;letter-spacing:.02em;background:var(--sunk);color:var(--ink);border:1px solid var(--line)}
+.cbrand-visa{background:#1a1f71;color:#fff;border-color:#1a1f71;font-style:italic}
+.cbrand-mastercard{background:#252525;color:#fff;border-color:#252525}
+.cbrand-amex{background:#2e77bc;color:#fff;border-color:#2e77bc}
+.cardhead>div{flex:1 1 300px;min-width:0}.cardhead form{margin:0}
+.cinfo{flex:1;min-width:0}.dots{letter-spacing:.04em}
+.cact{display:flex;gap:6px;flex:none}.cact form{margin:0}
+@media(max-width:600px){.cardrow{flex-wrap:wrap}.cact{width:100%;padding-left:58px}
+ .bill thead{display:none}.bill tr{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+ .bill td{border:0;padding:0}.bill tr.refund-row{display:block;padding-top:0}
+ .bill tr:not(.refund-row) td:nth-child(1){grid-area:1/1;font-weight:600}.bill tr:not(.refund-row) td:nth-child(3){grid-area:1/2}
+ .bill tr:not(.refund-row) td:nth-child(2){grid-area:2/1}.bill tr:not(.refund-row) td:nth-child(4){grid-area:2/2;text-align:right}
+ .bill tr:not(.refund-row) td:nth-child(5){grid-area:3/1/3/3}}
 .bill tr:has(+ .refund-row) td{border-bottom:0}.refund-row td{padding-top:0}
 details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{width:100%;min-height:0;height:auto}
 @media(max-width:700px){.stats{grid-template-columns:minmax(0,1fr)}}
@@ -34,23 +50,53 @@ details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{
   {% endif %}
 </div>
 
-<div class="card">
-  <h2 style="margin-top:0">Payments</h2>
-  {% if history %}
+{% if on and not allow.exempt %}
+<div class="card" id="cards">
+  <div class="spread cardhead" style="align-items:flex-start;gap:12px;flex-wrap:wrap">
+    <div><h2 style="margin:0">Payment method</h2>
+      <p class="small muted" style="margin:4px 0 0">Saved cards show up at checkout, so you don't retype them for each listing. You can add a backup card in case your default is declined.</p></div>
+    <form method="post" action="/account/billing/cards/add"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn ghost" type="submit">Add payment method</button></form>
+  </div>
+  {% if stripe_error %}<p class="err" style="margin:12px 0 0">{{ stripe_error }}</p>
+  {% elif cards %}
+  <div class="cards">
+    {% for k in cards %}
+    <div class="cardrow">
+      <span class="cbrand cbrand-{{ k.brand|lower }}" aria-hidden="true">{{ {'visa': 'VISA', 'mastercard': 'MC', 'amex': 'AMEX', 'discover': 'DISC'}.get(k.brand|lower, 'CARD') }}</span>
+      <div class="cinfo"><div><b>{{ k.label }}</b> <span class="dots">•••• {{ k.last4 }}</span>{% if k.default %} <span class="pill ok">Default</span>{% endif %}</div>
+        {% if k.expires %}<div class="small muted">Expires {{ k.expires }}</div>{% endif %}</div>
+      <div class="cact">
+        {% if not k.default %}<form method="post" action="/account/billing/cards/{{ k.id }}/default"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost small" type="submit">Make default</button></form>{% endif %}
+        <form method="post" action="/account/billing/cards/{{ k.id }}/remove" onsubmit="return confirm('Remove the {{ k.label }} ending in {{ k.last4 }}?')"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost small danger" type="submit" aria-label="Remove {{ k.label }} ending in {{ k.last4 }}">Remove</button></form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="small muted" style="margin:14px 0 0">No card on file. Add one now, or save it the first time you pay for a listing.</p>
+  {% endif %}
+  <p class="tiny muted" style="margin:12px 0 0">Cards are added and kept on Stripe's secure page. Listgents never sees or stores your card number.</p>
+</div>
+{% endif %}
+
+<div class="card" id="invoices">
+  <h2 style="margin-top:0">Invoices</h2>
+  {% if rows %}
   <table class="bill">
-    <thead><tr><th>Date</th><th>What</th><th>Amount</th><th></th></tr></thead>
+    <thead><tr><th>Date</th><th>Description</th><th class="num">Total</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
-    {% for c in history %}
+    {% for r in rows %}{% set c = r.c %}
     <tr>
       <td>{{ (c.paid_at or c.created_at)|local('%b %-d, %Y') }}</td>
-      <td>{% if c.source == 'comp' %}Listing credit (complimentary){% else %}One listing{% endif %}{% if c.status == 'refunded' %} <span class="small muted">· refunded</span>{% elif c.listing_id or c.status == 'spent' %} <span class="small muted">· used</span>{% endif %}</td>
-      <td>{% if c.amount_cents %}${{ "%.2f"|format(c.amount_cents / 100) }}{% else %}Free{% endif %}</td>
-      <td style="text-align:right">{% if c.receipt_url %}<a class="small" href="{{ c.receipt_url }}" target="_blank" rel="noopener">Receipt</a>{% endif %}
-        {% if c.refund_status == 'requested' %}<div class="small muted">Refund requested</div>
-        {% elif c.refund_status == 'declined' and c.id not in refundable %}<div class="small muted">Refund declined</div>{% endif %}</td>
+      <td>{% if c.source == 'comp' %}Listing credit (complimentary){% else %}One listing{% endif %}{% if r.number %} <span class="tiny muted">{{ r.number }}</span>{% endif %}{% if c.listing_id %}<div class="tiny muted">{% if c.status == 'refunded' %}was used{% else %}used{% endif %}</div>{% elif c.status == 'spent' %}<div class="tiny muted">used</div>{% elif c.status == 'paid' %}<div class="tiny muted">not used yet</div>{% endif %}</td>
+      <td class="num">{% if r.total %}${{ "{:,.2f}".format(r.total / 100) }}{% else %}$0.00{% endif %}</td>
+      <td><span class="pill {{ 'ok' if r.status == 'Paid' else ('warn' if r.status in ('Refund requested', 'Processing') else '') }}">{{ r.status }}</span></td>
+      <td>{% if r.pdf %}<a class="small" href="{{ r.pdf }}" target="_blank" rel="noopener">Download PDF</a>{% elif r.view %}<a class="small" href="{{ r.view }}" target="_blank" rel="noopener">View receipt</a>{% else %}<span class="small muted">—</span>{% endif %}
+        {% if c.refund_status == 'declined' and c.id not in refundable %}<div class="tiny muted">Refund declined</div>{% endif %}</td>
     </tr>
     {% if c.id in refundable %}
-    <tr class="refund-row"><td colspan="4">
+    <tr class="refund-row"><td colspan="5">
       <details class="refund"><summary class="small">Request a refund <span class="muted">· until {{ refundable[c.id]|local('%b %-d') }}</span></summary>
         <form method="post" action="/account/billing/{{ c.id }}/refund"><input type="hidden" name="csrf_token" value="{{ csrf }}">
           <label class="small" for="r{{ c.id }}" style="margin:8px 0 4px">What went wrong? (optional)</label>
@@ -64,7 +110,7 @@ details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{
     </tbody>
   </table>
   {% else %}
-  <p class="small muted" style="margin:0">None yet.</p>
+  <p class="small muted" style="margin:0">No invoices yet. Each paid listing gets one here.</p>
   {% endif %}
 </div>
 

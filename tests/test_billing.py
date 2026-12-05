@@ -26,6 +26,9 @@ WHSEC = "whsec_test"
 class FakeStripe:
     def __init__(self):
         self.sessions, self.created = {}, []
+        self.customers = {"cus_1": {"id": "cus_1", "invoice_settings": {"default_payment_method": None}}}
+        self.pms = {}  # pm id -> payment method
+        self.posts = []
         self.http = httpx.Client(transport=httpx.MockTransport(self.handle))
 
     def paid(self, sid, rid, pi="pi_1", status="paid"):
@@ -35,6 +38,10 @@ class FakeStripe:
                               "payment_intent": {"id": pi, "latest_charge": {"receipt_url": "https://pay.stripe.com/r/1"}},
                               "invoice": {"hosted_invoice_url": "https://invoice.stripe.com/i/1"}}
         return self.sessions[sid]
+
+    def card(self, pm, customer="cus_1", last4="4242", brand="visa"):
+        self.pms[pm] = {"id": pm, "customer": customer,
+                        "card": {"brand": brand, "last4": last4, "exp_month": 4, "exp_year": 2031}}
 
     def handle(self, req):
         assert req.headers["authorization"].startswith("Basic ")
@@ -49,6 +56,30 @@ class FakeStripe:
         m = re.match(r"/v1/checkout/sessions/(cs_\w+)", path)
         if m and m.group(1) in self.sessions:
             return httpx.Response(200, json=self.sessions[m.group(1)])
+        form = dict(httpx.QueryParams(req.content.decode())) if req.method == "POST" else {}
+        if req.method == "POST":
+            self.posts.append((path, form))
+        if path == "/v1/customers" and req.method == "POST":
+            self.customers["cus_new"] = {"id": "cus_new", "email": form.get("email"),
+                                         "invoice_settings": {"default_payment_method": None}}
+            return httpx.Response(200, json=self.customers["cus_new"])
+        m = re.match(r"/v1/customers/(cus_\w+)(/payment_methods)?$", path)
+        if m and m.group(1) in self.customers:
+            cust = self.customers[m.group(1)]
+            if m.group(2):
+                return httpx.Response(200, json={"data": [p for p in self.pms.values() if p["customer"] == cust["id"]]})
+            if req.method == "POST" and "invoice_settings[default_payment_method]" in form:
+                cust["invoice_settings"]["default_payment_method"] = form["invoice_settings[default_payment_method]"]
+            return httpx.Response(200, json=cust)
+        m = re.match(r"/v1/payment_methods/(pm_\w+)(/detach)?$", path)
+        if m and m.group(1) in self.pms:
+            if m.group(2):
+                self.pms[m.group(1)]["customer"] = None
+            return httpx.Response(200, json=self.pms[m.group(1)])
+        if path == "/v1/invoices":
+            return httpx.Response(200, json={"data": [
+                {"id": "in_1", "number": "LG-0001", "hosted_invoice_url": "https://invoice.stripe.com/i/1",
+                 "invoice_pdf": "https://pay.stripe.com/invoice/in_1/pdf"}]})
         return httpx.Response(404, json={"error": {"message": "No such thing"}})
 
 
@@ -152,7 +183,7 @@ def test_first_free_then_pay_then_credit_used(tmp_path):
     assert r.headers["location"] == f"/listings/{draft}?created=1" and count(app, rid) == 2
     assert blocked(c)
     billing = c.get("/account/billing").text
-    assert "$149.00" in billing and "used" in billing and "https://invoice.stripe.com/i/1" in billing
+    assert "$149.00" in billing and "used" in billing and "https://pay.stripe.com/invoice/in_1/pdf" in billing
     # next checkout reuses the Stripe customer
     c.post("/billing/checkout", data={"csrf_token": tok(c, "/account")}, follow_redirects=False)
     assert fake.created[-1]["customer"] == "cus_1" and "customer_email" not in fake.created[-1]
@@ -167,7 +198,7 @@ def test_webhook_signature_refund_and_pending(tmp_path):
     assert not blocked(c)  # credit from the webhook alone
     hook(c, {"type": "charge.refunded", "data": {"object": {"payment_intent": "pi_2", "refunded": True}}})
     assert blocked(c)
-    assert "refunded" in c.get("/account/billing").text
+    assert "Refunded" in c.get("/account/billing").text
     # a bank payment still processing
     fake.paid("cs_slow", rid, pi="pi_3", status="unpaid")
     r = c.get("/billing/done?session_id=cs_slow")
@@ -270,7 +301,7 @@ def test_refund_request_and_admin_refund(tmp_path):
         assert cr.status == "refunded" and s.get(CoordListing, lid).paused_at is not None
     # Stripe's own webhook for that refund changes nothing more
     hook(c, {"type": "charge.refunded", "data": {"object": {"payment_intent": "pi_9", "refunded": True}}})
-    assert "refunded" in c.get("/account/billing").text
+    assert "Refunded" in c.get("/account/billing").text
 
 
 def test_refund_window_and_decline(tmp_path):
@@ -333,3 +364,50 @@ def test_a_paid_listing_asks_before_building(tmp_path):
     r = c.post("/listings/new", data={"csrf_token": tok(c, "/account"), "draft_id": did, "address": "2 Ask St",
                                       "scope": ["paint"], "save": "build_ok"}, follow_redirects=False)
     assert r.headers["location"].startswith(f"/listings/{did}?created=1") and count(app, rid) == 2
+
+
+def test_cards_on_file_and_invoices(tmp_path):
+    app, c, fake, rid = setup(tmp_path)
+    page = c.get("/account/billing").text
+    assert "Payment method" in page and "No card on file" in page and "No invoices yet" in page
+    # add a card: a customer is created, then Stripe's setup page
+    r = c.post("/account/billing/cards/add", data={"csrf_token": tok(c, "/account/billing")}, follow_redirects=False)
+    assert r.headers["location"] == "https://checkout.stripe.com/c/pay/cs_new"
+    sent = fake.created[-1]
+    assert sent["mode"] == "setup" and sent["customer"] == "cus_new" and "cards/done" in sent["success_url"]
+    with app.state.db.session() as s:
+        assert s.get(Realtor, rid).stripe_customer_id == "cus_new"
+    # back from Stripe: the card becomes the default
+    fake.card("pm_a", "cus_new", "0611")
+    fake.sessions["cs_setup"] = {"id": "cs_setup", "mode": "setup", "customer": "cus_new",
+                                 "setup_intent": {"status": "succeeded", "payment_method": "pm_a"}}
+    r = c.get("/account/billing/cards/done?session_id=cs_setup")
+    assert "Card saved and set as your default." in r.text
+    assert fake.customers["cus_new"]["invoice_settings"]["default_payment_method"] == "pm_a"
+    assert ("/v1/payment_methods/pm_a", {"allow_redisplay": "always"}) in fake.posts
+    page = c.get("/account/billing").text
+    assert "Visa" in page and "•••• 0611" in page and "Expires 04/2031" in page and ">Default<" in page
+    # a backup card: make it the default, then remove the old one
+    fake.card("pm_b", "cus_new", "4444", "mastercard")
+    t = tok(c, "/account/billing")
+    assert "Default card updated." in c.post("/account/billing/cards/pm_b/default", data={"csrf_token": t}).text
+    assert fake.customers["cus_new"]["invoice_settings"]["default_payment_method"] == "pm_b"
+    assert "Card removed." in c.post("/account/billing/cards/pm_a/remove", data={"csrf_token": t}).text
+    assert fake.pms["pm_a"]["customer"] is None
+    # someone else's card can't be touched
+    fake.card("pm_x", "cus_other")
+    r = c.post("/account/billing/cards/pm_x/remove", data={"csrf_token": t})
+    assert "isn&#39;t on your account" in r.text and fake.pms["pm_x"]["customer"] == "cus_other"
+    assert c.post("/account/billing/cards/bad id/remove", data={"csrf_token": t}).status_code == 404
+    # checkout offers to save the card once there's a customer
+    c.post("/billing/checkout", data={"csrf_token": t}, follow_redirects=False)
+    assert fake.created[-1]["saved_payment_method_options[payment_method_save]"] == "enabled"
+
+
+def test_invoices_table_links_the_pdf(tmp_path):
+    app, c, fake, rid = setup(tmp_path)
+    fake.paid("cs_one", rid)
+    c.get("/billing/done?session_id=cs_one")
+    page = c.get("/account/billing").text
+    assert "LG-0001" in page and "https://pay.stripe.com/invoice/in_1/pdf" in page and "Download PDF" in page
+    assert "$149.00" in page and ">Paid<" in page and "not used yet" in page
