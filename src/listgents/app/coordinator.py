@@ -1082,6 +1082,63 @@ def pause_listing(db: Session, realtor: Realtor, listing: CoordListing) -> None:
         log_event(db, "coordinator_paused", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id)
 
 
+def complete_listing(db: Session, realtor: Realtor, listing: CoordListing) -> int:
+    """The agent is done with this listing: move it to Closed and drop drafts that never went out.
+    Returns how many drafts were dropped. Its history stays."""
+    dropped = 0
+    for a in db.scalars(select(Action).where(Action.listing_id == listing.id, Action.status == "pending")):
+        a.status = "dismissed"
+        dropped += 1
+    previous = listing.stage
+    listing.stage = "closed"
+    log_event(db, "listing_completed", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
+              previous_stage=previous, drafts_dropped=dropped)
+    return dropped
+
+
+def was_used(db: Session, listing: CoordListing) -> bool:
+    """Has anything gone out to a vendor or the seller for this listing?"""
+    return bool(db.scalar(select(func.count()).select_from(Action).where(
+        Action.listing_id == listing.id, Action.status == "sent")))
+
+
+def delete_listing(db: Session, realtor: Realtor, listing: CoordListing) -> bool:
+    """Remove a listing and everything tied to it. Returns True if it counts as used for billing (something
+    was sent for it); if nothing was, its free listing or paid credit comes back."""
+    from listgents.app.db import ListingCredit, Nudge, VendorMessage, VendorSuggestion
+
+    used = was_used(db, listing)
+    task_ids = [t for (t,) in db.execute(select(CoordTask.id).where(CoordTask.listing_id == listing.id))]
+    quote_ids = [q for (q,) in db.execute(select(Quote.id).where(Quote.task_id.in_(task_ids)))] if task_ids else []
+    action_ids = [a for (a,) in db.execute(select(Action.id).where(Action.listing_id == listing.id))]
+    for n in db.scalars(select(Nudge).where(Nudge.realtor_id == realtor.id)):
+        if (n.listing_id == listing.id or n.task_id in task_ids or n.quote_id in quote_ids
+                or n.action_id in action_ids):
+            db.delete(n)
+    for m in db.scalars(select(VendorMessage).where(VendorMessage.realtor_id == realtor.id)):
+        if m.listing_id == listing.id or m.task_id in task_ids or m.quote_id in quote_ids:
+            db.delete(m)
+    db.flush()
+    for model, cond in ((Action, Action.listing_id == listing.id),
+                        (Quote, Quote.task_id.in_(task_ids) if task_ids else None),
+                        (CoordTask, CoordTask.listing_id == listing.id),
+                        (VendorSuggestion, VendorSuggestion.listing_id == listing.id)):
+        if cond is None:
+            continue
+        for row in db.scalars(select(model).where(cond)):
+            db.delete(row)
+        db.flush()
+    for c in db.scalars(select(ListingCredit).where(ListingCredit.listing_id == listing.id)):
+        c.listing_id = None
+        if used:
+            c.status, c.note = "spent", (f"Used for {listing.address} (deleted)")[:200]
+    log_event(db, "listing_deleted" if used else "listing_deleted_unused", f"realtor:{realtor.id}", realtor.id, None,
+              listing_id=listing.id, address=listing.address)
+    db.delete(listing)
+    db.flush()
+    return used
+
+
 def resume_listing(db: Session, realtor: Realtor, listing: CoordListing) -> None:
     if listing.paused_at is not None:
         listing.paused_at = None

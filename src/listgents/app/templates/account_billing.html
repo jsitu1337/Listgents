@@ -43,7 +43,7 @@ details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{
     {% for c in history %}
     <tr>
       <td>{{ (c.paid_at or c.created_at)|local('%b %-d, %Y') }}</td>
-      <td>{% if c.source == 'comp' %}Listing credit (complimentary){% else %}One listing{% endif %}{% if c.status == 'refunded' %} <span class="small muted">· refunded</span>{% elif c.listing_id %} <span class="small muted">· used</span>{% endif %}</td>
+      <td>{% if c.source == 'comp' %}Listing credit (complimentary){% else %}One listing{% endif %}{% if c.status == 'refunded' %} <span class="small muted">· refunded</span>{% elif c.listing_id or c.status == 'spent' %} <span class="small muted">· used</span>{% endif %}</td>
       <td>{% if c.amount_cents %}${{ "%.2f"|format(c.amount_cents / 100) }}{% else %}Free{% endif %}</td>
       <td style="text-align:right">{% if c.receipt_url %}<a class="small" href="{{ c.receipt_url }}" target="_blank" rel="noopener">Receipt</a>{% endif %}
         {% if c.refund_status == 'requested' %}<div class="small muted">Refund requested</div>

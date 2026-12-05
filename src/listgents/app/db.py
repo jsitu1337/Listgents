@@ -311,7 +311,7 @@ class ListingCredit(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
     source: Mapped[str] = mapped_column(String(8))  # stripe | comp
-    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | paid | comped | refunded
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending|paid|comped|refunded|spent
     stripe_session_id: Mapped[str | None] = mapped_column(String(128), unique=True)
     payment_intent: Mapped[str | None] = mapped_column(String(64), index=True)
     amount_cents: Mapped[int | None] = mapped_column(Integer)

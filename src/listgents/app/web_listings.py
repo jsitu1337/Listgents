@@ -112,7 +112,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
 
     # --- listings ------------------------------------------------------------------
     @app.get("/listings", response_class=HTMLResponse)
-    def listings(request: Request, view: str = "active", ctx=Depends(current)):
+    def listings(request: Request, view: str = "active", ctx=Depends(current), done: str = ""):
         realtor, csrf, db = ctx
         if realtor.onboarded_at is None:
             return RedirectResponse("/onboarding/profile", status_code=303)
@@ -138,7 +138,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         settings = co.settings_for(db, realtor.id)
         db.commit()
         return render(request, "listings.html", {"realtor": realtor, "csrf": csrf, "items": items, "view": view,
-                                                 "stats": stats, "stages": STAGE_LABELS, "today": today,
+                                                 "stats": stats, "stages": STAGE_LABELS, "today": today, "done": done,
                                                  "rule": co.describe_rule(settings)})
 
     lookup_svc = PropertyLookup(cfg)
@@ -442,6 +442,30 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             return back(f"/listings/{listing.id}", error="Nothing to ask yet: add vendors for these trades first.")
         return back(f"/listings/{listing.id}", done=f"Drafted {drafted} quote request{'s' if drafted != 1 else ''}. "
                     "They're under Needs you, waiting for your OK.")
+
+    @app.post("/listings/{listing_id}/complete")
+    def listing_complete(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        listing = own(db, CoordListing, listing_id, realtor)
+        dropped = co.complete_listing(db, realtor, listing)
+        db.commit()
+        extra = f" {dropped} unsent draft{'s' if dropped != 1 else ''} cleared." if dropped else ""
+        return back(f"/listings/{listing.id}", done="Marked complete. It's moved to closed listings and the "
+                    "coordinator won't do anything more for it." + extra)
+
+    @app.post("/listings/{listing_id}/delete")
+    def listing_delete(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        listing = own(db, CoordListing, listing_id, realtor)
+        address = listing.address
+        used = co.delete_listing(db, realtor, listing)
+        db.commit()
+        msg = f"Deleted {address}."
+        if not used and not bl.exempt(cfg, app.state.stripe, realtor):
+            msg += " Nothing had gone out for it, so it doesn't count toward your listings."
+        return back("/listings", done=msg)
 
     @app.post("/listings/{listing_id}/stage")
     def listing_stage(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...),
