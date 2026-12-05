@@ -8,7 +8,10 @@
 {% if draft %}<p class="muted" style="margin:-6px 0 14px">Saved {{ draft.created_at|ago }}. Nothing has gone out for it. Finish the details, then build the plan.</p>{% endif %}
 {% if error %}<div class="err">{{ error }}</div>{% endif %}
 {% if paid %}<div class="notice">Payment received, thank you. Your receipt is on its way to {{ realtor.email }}. {{ 'Build the plan below.' if draft else 'Add the listing below.' }}</div>{% endif %}
-{% if allow and not allow.exempt %}<p class="small muted" style="margin:-4px 0 14px">{% if allow.free_left %}Building the plan for this one is free: your first listing is on us.{% elif allow.credits %}Building the plan uses {{ "your listing credit" if allow.credits == 1 else "1 of your " ~ allow.credits ~ " listing credits" }}.{% else %}Building the plan is a one-time payment for this listing. Saving it as a draft is free.{% endif %}</p>{% endif %}
+{% if allow and not allow.exempt %}
+{% if allow.free_left %}<p class="small muted" style="margin:-4px 0 14px">Building the plan for this one is free: your first listing is on us.</p>
+{% else %}<div class="charge-note"><b>This is a paid listing.</b> {% if allow.credits %}Building the plan uses {{ "your paid listing credit" if allow.credits == 1 else "1 of your " ~ allow.credits ~ " paid listing credits" }}{% if charge.price %} ({{ charge.price }}){% endif %}.{% else %}Building the plan is a one-time {{ charge.price or "per-listing" }} payment, charged at checkout.{% endif %} Saving it as a draft is free.</div>{% endif %}
+{% endif %}
 <form method="post" action="/listings/new" enctype="multipart/form-data" id="new-listing">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
   {% if draft %}<input type="hidden" name="draft_id" value="{{ draft.id }}">{% endif %}
@@ -67,11 +70,41 @@
   <p class="small muted" style="margin-top:-4px">Check what this house needs. Add details where it helps, like "three bedrooms upstairs"; they go into the request to each vendor. Deep clean, photos, sign and lockbox are always included. You can change this list later.</p>
   {% with tasks=None %}{% include "_checklist.html" %}{% endwith %}
   <div class="row form-foot">
-    <button class="btn" name="save" value="build">Build the plan</button>
+    {% set just_paid = paid and charge and charge.credit %}
+    <button class="btn" name="save" value="{{ 'build_ok' if just_paid else 'build' }}" id="build-btn">Build the plan{% if charge and not charge.credit and charge.price %} · {{ charge.price }}{% endif %}</button>
     <button class="btn ghost" name="save" value="draft">Save as draft</button>
     <span class="small muted">Drafts are free and send nothing. Quote requests follow your <a href="/rules">approval rules</a>.</span>
   </div>
 </form>
+{% if charge and not (paid and charge.credit) %}
+<dialog id="charge-dlg" class="charge-dlg" aria-labelledby="charge-title" {{ 'open' if confirm }}>
+  <h2 id="charge-title">{% if charge.credit %}Use a paid listing credit?{% else %}This listing is {{ charge.price or "a one-time payment" }}{% endif %}</h2>
+  {% if charge.credit %}
+  <p>Building the plan uses 1 of your paid listing credits{% if charge.price %} ({{ charge.price }}){% endif %}. Your first listing was free; each one after that is a one-time {{ charge.price or "per-listing" }} charge.</p>
+  {% else %}
+  <p>Your first listing was free. Each listing after that is a one-time <b>{{ charge.price or "per-listing" }}</b> charge, paid when you build its plan. No subscription.</p>
+  <p>We'll save what you've entered as a draft, then take you to secure checkout. You're only charged once you pay there.</p>
+  {% endif %}
+  <p class="small muted">Once the plan is built, the coordinator starts right away: it lays out the prep schedule and drafts quote requests for your OK. Changed your mind? Request a refund from Plan and billing within {{ charge.refund_days }} days.</p>
+  <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:14px">
+    <button class="btn" form="new-listing" name="save" value="build_ok">{% if charge.credit %}Use a credit and build the plan{% else %}Continue to payment{% endif %}</button>
+    <button class="btn ghost" form="new-listing" name="save" value="draft">Save as draft instead</button>
+    <button class="btn ghost" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+  </div>
+</dialog>
+<script>
+{
+  const btn = document.getElementById('build-btn'), dlg = document.getElementById('charge-dlg'), f = document.getElementById('new-listing');
+  btn.addEventListener('click', e => {
+    e.preventDefault();
+    if (!f.reportValidity()) return;
+    if (dlg.open) dlg.close();
+    dlg.showModal();
+  });
+  if (dlg.open) { dlg.close(); dlg.showModal(); }
+}
+</script>
+{% endif %}
 {% if draft %}
 <form method="post" action="/listings/{{ draft.id }}/draft/delete" class="row" style="margin-top:14px" onsubmit="return confirm('Delete this draft?')">
   <input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost small danger" type="submit">Delete draft</button></form>
@@ -85,6 +118,11 @@
 </script>
 {% endif %}
 <style>
+.charge-note{background:var(--warnbg,#fbf1dc);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:-4px 0 14px;font-size:14px}
+.charge-dlg{max-width:480px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:14px;padding:20px 22px;background:var(--card);color:var(--ink)}
+.charge-dlg::backdrop{background:rgba(0,0,0,.4)}
+.charge-dlg h2{margin:0 0 8px;font-size:20px}
+.charge-dlg p{margin:0 0 8px}
 .form-foot{gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
 .lookup-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 2px}
 .facts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0 10px}

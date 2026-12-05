@@ -203,7 +203,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         return l if l.stage == "draft" else None
 
     @app.get("/listings/new", response_class=HTMLResponse)
-    def listing_new(request: Request, ctx=Depends(current), error: str = "", paid: int = 0, draft: str = ""):
+    def listing_new(request: Request, ctx=Depends(current), error: str = "", paid: int = 0, draft: str = "",
+                    confirm: int = 0):
         realtor, csrf, db = ctx
         d = own_draft(db, realtor, draft)
         if draft and d is None:  # the plan was built meanwhile
@@ -227,6 +228,12 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             for k in ("prep_start", "target_live"):
                 if getattr(d, k):
                     prefill[k] = getattr(d, k).isoformat()
+        allow = bl.allowance(db, cfg, app.state.stripe, realtor)
+        charge = None
+        if not allow.exempt and not allow.free_left:  # building this plan costs a listing
+            price = app.state.listing_price() if getattr(app.state, "listing_price", None) else None
+            charge = {"price": price.label if price else None, "credit": allow.credits > 0, "nth": allow.made + 1,
+                      "refund_days": bl.REFUND_DAYS_USED}
         db.commit()
         return render(request, "listing_new.html", {
             "realtor": realtor, "csrf": csrf, "groups": co.GROUPS, "trades": co.TRADES, "have": have,
@@ -235,7 +242,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             "error": error, "default_start": today + timedelta(days=1),
             "default_live": today + timedelta(days=co.days_to_live(st)),
             "lookup_on": lookup_svc.enabled, "home_types": HOME_TYPES, "suggest_on": addresses.enabled,
-            "paid": paid, "allow": bl.allowance(db, cfg, app.state.stripe, realtor), "draft": d, "prefill": prefill})
+            "paid": paid, "allow": allow, "draft": d, "prefill": prefill, "charge": charge,
+            "confirm": bool(confirm and charge and d)})
 
     @app.post("/listings/new")
     async def listing_create(request: Request, ctx=Depends(current)):
@@ -263,11 +271,12 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
                       seller_phone=e164(form.get("seller_phone")), list_price=_int(form.get("list_price")),
                       access_notes=(form.get("access_notes") or "").strip() or None, **_home_fields(form))
         building = form.get("save") != "draft"
-        if building and not bl.allowance(db, cfg, app.state.stripe, realtor).can_create:
-            building = False  # keep what they typed as a draft, then ask them to pay
-            pay = True
-        else:
-            pay = False
+        allow = bl.allowance(db, cfg, app.state.stripe, realtor)
+        pay = confirm = False
+        if building and not allow.exempt and not allow.free_left and form.get("save") != "build_ok":
+            building, confirm = False, True  # costs a listing: keep it as a draft and ask them to confirm first
+        elif building and not allow.can_create:
+            building, pay = False, True  # confirmed, but no credit: keep it as a draft, then ask them to pay
 
         if not building:  # save (or update) the draft
             if d is None:
@@ -289,6 +298,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
                         db.commit()
                         return back(f"/listings/new?draft={d.id}", error=str(e))
             db.commit()
+            if confirm:
+                return RedirectResponse(f"/listings/new?draft={d.id}&confirm=1", status_code=303)
             if pay:
                 return RedirectResponse(f"/billing/new-listing?draft={d.id}", status_code=303)
             return back("/listings", done=f"Saved {address} as a draft. Build the plan when you're ready; "
