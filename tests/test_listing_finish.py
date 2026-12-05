@@ -38,7 +38,9 @@ def test_complete_moves_to_closed_and_drops_drafts(tmp_path):
         assert s.get(CoordListing, lid).stage == "closed"
         assert not s.scalar(select(func.count()).select_from(Action).where(Action.listing_id == lid,
                                                                            Action.status == "pending"))
-    assert "9 Done St" not in c.get("/listings").text and "9 Done St" in c.get("/listings?view=all").text
+    page = c.get("/listings").text
+    closed = page[page.index('data-col="closed" aria-label'):]
+    assert "9 Done St" in closed
     assert pending is not None
 
 

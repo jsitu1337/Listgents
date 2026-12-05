@@ -32,6 +32,12 @@ from listgents.dates import fmt
 
 STAGE_LABELS = {"pitch": "Pitch", "signed": "Signed", "prep": "In prep", "live": "Live",
                 "in_escrow": "In escrow", "closed": "Closed"}
+# The Listings board: three columns, each holding one or more stages.
+COLUMNS = {"draft": ("Draft", "Signed and in prep"), "live": ("Live", "On the market or in escrow"),
+           "closed": ("Closed", "Sold or finished")}
+COLUMN_OF = {"pitch": "draft", "signed": "draft", "prep": "draft", "live": "live", "in_escrow": "live",
+             "closed": "closed"}
+CLOSED_SHOWN = 8
 ACTION_LABELS = {"quote_request": "Quote request", "booking": "Booking", "decline": "Decline",
                  "reschedule": "Reschedule", "seller_update": "Seller update", "cost_summary": "Cost summary",
                  "vendor_reply": "Answer vendor", "followup": "Follow-up", "checkin": "Day-before check-in"}
@@ -118,8 +124,6 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             return RedirectResponse("/onboarding/profile", status_code=303)
         today = today_fn()
         stmt = select(CoordListing).where(CoordListing.realtor_id == realtor.id)
-        if view != "all":
-            stmt = stmt.where(CoordListing.stage.not_in(["closed"]))
         rows = db.scalars(stmt.order_by(CoordListing.target_live)).all()
         counts = pending_counts(db, realtor.id)
         items = []
@@ -129,6 +133,11 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             items.append({"l": l, "s": s, "pending": counts.get(l.id, 0), "next": nxt, "c": co.cost_summary(db, l)})
         order = {"late": 0, "tight": 1, "on_track": 2, "unset": 3}
         items.sort(key=lambda i: (i["l"].stage == "live", order[i["s"].health], -i["pending"]))
+        columns = {k: [i for i in items if COLUMN_OF[i["l"].stage] == k] for k in COLUMNS}
+        columns["closed"].sort(key=lambda i: i["l"].created_at, reverse=True)
+        closed_total = len(columns["closed"])
+        if view != "all":
+            columns["closed"] = columns["closed"][:CLOSED_SHOWN]
         stats = {
             "in_prep": sum(1 for i in items if i["l"].stage in ("signed", "prep")),
             "live": sum(1 for i in items if i["l"].stage == "live"),
@@ -139,6 +148,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         db.commit()
         return render(request, "listings.html", {"realtor": realtor, "csrf": csrf, "items": items, "view": view,
                                                  "stats": stats, "stages": STAGE_LABELS, "today": today, "done": done,
+                                                 "columns": columns, "closed_total": closed_total,
+                                                 "col_of": COLUMN_OF.get,
                                                  "rule": co.describe_rule(settings)})
 
     lookup_svc = PropertyLookup(cfg)
@@ -442,6 +453,25 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             return back(f"/listings/{listing.id}", error="Nothing to ask yet: add vendors for these trades first.")
         return back(f"/listings/{listing.id}", done=f"Drafted {drafted} quote request{'s' if drafted != 1 else ''}. "
                     "They're under Needs you, waiting for your OK.")
+
+    @app.post("/listings/{listing_id}/move")
+    def listing_move(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...),
+                     to: str = Form(...)):
+        """A card dragged to another column on the Listings board."""
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        listing = own(db, CoordListing, listing_id, realtor)
+        if to not in COLUMNS:
+            raise HTTPException(400)
+        if COLUMN_OF[listing.stage] != to:
+            if to == "closed":
+                co.complete_listing(db, realtor, listing)
+            else:
+                listing.stage = "prep" if to == "draft" else "live"
+                log_event(db, "stage_changed", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id,
+                          stage=listing.stage, via="board")
+            db.commit()
+        return JSONResponse({"ok": True, "stage": listing.stage})
 
     @app.post("/listings/{listing_id}/complete")
     def listing_complete(request: Request, listing_id: str, ctx=Depends(current), csrf_token: str = Form(...)):
