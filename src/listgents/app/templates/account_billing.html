@@ -16,7 +16,8 @@
 .cbrand-amex{background:#2e77bc;color:#fff;border-color:#2e77bc}
 .card-dlg{width:min(520px,calc(100% - 24px));max-height:calc(100vh - 32px);border:1px solid var(--line);border-radius:14px;padding:18px 20px;background:var(--card);color:var(--ink)}
 .card-dlg::backdrop{background:rgba(0,0,0,.45)}
-.card-frame{min-height:320px}
+.card-frame{min-height:320px}.card-frame:empty{min-height:0}
+#card-dlg-err,.err{overflow-wrap:anywhere}
 .cardhead>div{flex:1 1 300px;min-width:0}.cardhead form{margin:0}
 .cinfo{flex:1;min-width:0}.dots{letter-spacing:.04em}
 .cact{display:flex;gap:6px;flex:none}.cact form{margin:0}
@@ -104,7 +105,7 @@ details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{
   let checkout = null, busy = false;
   const post = (url, data) => fetch(url, {method: 'POST', body: new URLSearchParams({csrf_token: csrf, ...data}),
                                           headers: {'Accept': 'application/json'}}).then(r => r.json());
-  const fail = msg => { err.textContent = msg; err.hidden = false; };
+  const fail = msg => { err.textContent = msg; err.hidden = false; frame.innerHTML = ''; };
   const teardown = () => { if (checkout) { try { checkout.destroy(); } catch (e) {} checkout = null; }
                            frame.innerHTML = '<p class="small muted">Loading the secure card form…</p>'; busy = false; };
   document.getElementById('card-dlg-close').addEventListener('click', () => dlg.close());
