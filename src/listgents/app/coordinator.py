@@ -15,6 +15,8 @@ with it. Seller updates and reschedules always wait for the realtor.
 
 from __future__ import annotations
 
+import re
+
 import hashlib
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -304,6 +306,42 @@ def _first(name: str | None) -> str:
     return (name or "there").split()[0]
 
 
+STATES = {"ca", "california", "usa", "us"}
+
+
+def parse_areas(raw: str | list | None) -> list[str]:
+    """'Alameda, Oakland; San Leandro' -> ['Alameda', 'Oakland', 'San Leandro']. Commas, semicolons and new
+    lines all separate; a state ('CA') on its own is dropped, so 'Alameda, CA' stays one city."""
+    parts = raw if isinstance(raw, list) else re.split(r"[,;\n]+", raw or "")
+    out, seen = [], set()
+    for p in parts:
+        p = re.sub(r"\s+", " ", str(p)).strip(" .")
+        k = area_key(p)
+        if not k or k in STATES or k in seen:
+            continue
+        seen.add(k)
+        out.append(p if any(c.isupper() for c in p) else p.title())
+    return out
+
+
+def area_key(s: str | None) -> str:
+    s = re.sub(r"\s+", " ", (s or "").lower()).strip(" .,")
+    return re.sub(r",? (ca|california)$", "", s)
+
+
+def serves(v: Vendor, listing: CoordListing) -> bool:
+    """Does this vendor work where the listing is? A vendor with no areas set, or a listing with no city or
+    ZIP, counts as covered."""
+    if not v.service_areas or not (listing.city or listing.zip):
+        return True
+    keys = {area_key(a) for a in v.service_areas}
+    return area_key(listing.city) in keys or (listing.zip or "").strip() in keys
+
+
+def place_of(listing: CoordListing) -> str:
+    return listing.city or listing.zip or "this area"
+
+
 def hi(v: Vendor) -> str:
     """How to greet a vendor: their first name, or "there" when all we have is a business name."""
     if v.company and v.name.strip().lower() == v.company.strip().lower():
@@ -359,11 +397,17 @@ def draft_quote_requests(db: Session, realtor: Realtor, task: CoordTask, today: 
     stmt = select(Vendor).where(Vendor.realtor_id == realtor.id, Vendor.trade == task.trade)
     vendors = [v for v in db.scalars(stmt).all() if v.id not in already]
     if vendor_ids is not None:
-        vendors = [v for v in vendors if v.id in vendor_ids]
+        vendors = [v for v in vendors if v.id in vendor_ids]  # picked by hand: asked even outside their area
+    else:
+        away = [v for v in vendors if not serves(v, listing)]
+        vendors = [v for v in vendors if serves(v, listing)]
     vendors.sort(key=lambda v: (not v.preferred, v.name))
     vendors = vendors[:MAX_VENDORS_PER_REQUEST]
     if not vendors:
-        raise CoordError(f"No {TRADES.get(task.trade, task.trade).lower()} on your vendor list yet. Add one first.")
+        label = TRADES.get(task.trade, task.trade).lower()
+        if vendor_ids is None and away:
+            raise CoordError(f"None of your {label}s work in {place_of(listing)}. Find one nearby or add one.")
+        raise CoordError(f"No {label} on your vendor list yet. Add one first.")
     s = compute(db, listing, today)
     from listgents.app.property_data import details_for_trade
 
@@ -1047,7 +1091,12 @@ def resume_listing(db: Session, realtor: Realtor, listing: CoordListing) -> None
 def setup_gaps(db: Session, realtor: Realtor, listing: CoordListing) -> dict:
     """What's stopping the coordinator from asking for quotes: trades with no vendor on file, and vendor
     tasks that could be asked now but haven't been."""
-    vendor_trades = {t for (t,) in db.execute(select(Vendor.trade).where(Vendor.realtor_id == realtor.id))}
+    all_vendors = db.scalars(select(Vendor).where(Vendor.realtor_id == realtor.id)).all()
+    vendor_trades = {v.trade for v in all_vendors if serves(v, listing)}
+    away = {}
+    for v in all_vendors:
+        if not serves(v, listing):
+            away.setdefault(v.trade, []).append(v.company or v.name)
     missing, ready = {}, []
     for t in active_tasks(db, listing.id):
         if not t.trade or t.status != "todo":
@@ -1067,6 +1116,7 @@ def setup_gaps(db: Session, realtor: Realtor, listing: CoordListing) -> dict:
                                                              VendorSuggestion.status == "new")
                               .order_by(VendorSuggestion.miles.is_(None), VendorSuggestion.miles)):
             found.setdefault(sug.trade, []).append(sug)
-    return {"missing": [{"trade": k, "label": TRADES.get(k, k), "tasks": v, "found": found.get(k, [])}
-                        for k, v in missing.items()],
+    return {"missing": [{"trade": k, "label": TRADES.get(k, k), "tasks": v, "found": found.get(k, []),
+                         "away": away.get(k, [])} for k, v in missing.items()],
+            "place": place_of(listing),
             "ready": ready, "drafts": drafts}

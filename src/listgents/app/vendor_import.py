@@ -19,12 +19,15 @@ from sqlalchemy.orm import Session
 from listgents.app.coordinator import TRADES
 from listgents.app.db import Vendor
 from listgents.app.seed import e164
+from listgents.app.coordinator import parse_areas
 
-COLUMNS = ["name", "company", "trade", "email", "phone", "preferred"]
+COLUMNS = ["name", "company", "trade", "email", "phone", "preferred", "areas"]
 HEADER_WORDS = {"name": "name", "contact": "name", "company": "company", "business": "company",
                 "trade": "trade", "service": "trade", "category": "trade", "type": "trade",
                 "email": "email", "e-mail": "email", "phone": "phone", "mobile": "phone", "cell": "phone",
-                "preferred": "preferred", "favorite": "preferred"}
+                "preferred": "preferred", "favorite": "preferred", "cities": "areas", "city": "areas",
+                "areas": "areas", "area": "areas", "service area": "areas", "service areas": "areas",
+                "cities served": "areas", "service cities": "areas"}
 # Most specific first: "pest inspection" must not become "inspector".
 SYNONYMS = [
     ("pest", "pest_inspector"), ("termite", "pest_inspector"),
@@ -129,7 +132,8 @@ def parse(text: str) -> tuple[list[dict], list[tuple[int, str, str]]]:
             continue
         good.append({"name": rec["name"] or rec["company"], "company": rec["company"] or None, "trade": trade,
                      "email": email or None, "phone": phone,
-                     "preferred": rec["preferred"].strip().lower() in YES})
+                     "preferred": rec["preferred"].strip().lower() in YES,
+                     "areas": parse_areas(rec["areas"]) or None})
     return good, bad
 
 
@@ -146,11 +150,13 @@ def import_vendors(db: Session, realtor_id: str, text: str, prefers_text: bool =
             existing.preferred = existing.preferred or r["preferred"]
             existing.email = existing.email or r["email"]
             existing.phone = existing.phone or r["phone"]
+            existing.service_areas = r["areas"] or existing.service_areas
             result.updated.append(existing.company or existing.name)
             continue
         prefers = "sms" if (prefers_text and r["phone"]) or not r["email"] else "email"
         db.add(Vendor(realtor_id=realtor_id, name=r["name"], company=r["company"], trade=r["trade"],
-                      email=r["email"], phone=r["phone"], preferred=r["preferred"], prefers=prefers))
+                      email=r["email"], phone=r["phone"], preferred=r["preferred"], prefers=prefers,
+                      service_areas=r["areas"]))
         result.added.append(r["company"] or r["name"])
     db.flush()
     return result

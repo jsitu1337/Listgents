@@ -254,8 +254,10 @@ def keep(db: Session, realtor_id: str, s: VendorSuggestion) -> Vendor:
     stars = f"{s.rating:.1f}★ from {s.reviews} Google review{'s' if s.reviews != 1 else ''}" if s.rating else ""
     bits = [x for x in (f"Found near the listing{f' ({s.miles} mi)' if s.miles is not None else ''}", stars,
                         s.address, s.website) if x]
+    listing = db.get(CoordListing, s.listing_id)
     v = Vendor(realtor_id=realtor_id, name=s.name, company=s.name, trade=s.trade, email=s.email, phone=s.phone,
-               prefers="email" if s.email else "sms", notes=". ".join(bits))
+               prefers="email" if s.email else "sms", notes=". ".join(bits),
+               service_areas=[listing.city] if listing and listing.city else None)
     db.add(v)
     db.flush()
     s.status, s.vendor_id = "kept", v.id

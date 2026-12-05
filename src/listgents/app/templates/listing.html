@@ -57,12 +57,13 @@
 <div class="card gaps">
   <h3>Get quotes moving</h3>
   {% if gaps.missing %}
-  <p class="small" style="margin:4px 0 8px">No vendor on file yet for:</p>
+  <p class="small" style="margin:4px 0 8px">No vendor on file for {{ gaps.place if gaps.place != "this area" else "this area" }} yet:</p>
   {% if finder_on %}
   {% for m in gaps.missing %}
   <div class="found">
     <div class="spread found-head"><span class="pill" title="{{ m.tasks|join(', ') }}">{{ m.label }}</span>
       {% if not m.found %}<form method="post" action="/listings/{{ l.id }}/find-vendors"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="trade" value="{{ m.trade }}"><button class="btn ghost small" type="submit">Find 3 nearby</button></form>{% endif %}</div>
+    {% if m.away %}<p class="small muted found-away">{{ m.away|join(", ") }} {{ "doesn't" if m.away|length == 1 else "don't" }} work in {{ gaps.place }}.</p>{% endif %}
     {% for f in m.found %}
     <div class="found-row">
       <div class="found-info">
@@ -80,7 +81,8 @@
   {% endfor %}
   <p class="small muted" style="margin:8px 0 10px">Found from Google Maps: open businesses with strong reviews, closest to the home first. Nothing goes to them until you keep them. Or add your own vendors.</p>
   {% else %}
-  <div class="gap-list">{% for m in gaps.missing %}<span class="pill" title="{{ m.tasks|join(', ') }}">{{ m.label }}</span>{% endfor %}</div>
+  <div class="gap-list">{% for m in gaps.missing %}<span class="pill" title="{{ m.tasks|join(', ') }}{% if m.away %} · {{ m.away|join(', ') }} don't work in {{ gaps.place }}{% endif %}">{{ m.label }}</span>{% endfor %}</div>
+  {% set away = gaps.missing|selectattr("away")|list %}{% if away %}<p class="small muted" style="margin:8px 0 0">{% for m in away %}{{ m.away|join(", ") }} ({{ m.label|lower }}) {{ "doesn't" if m.away|length == 1 else "don't" }} work in {{ gaps.place }}.{% if not loop.last %} {% endif %}{% endfor %}</p>{% endif %}
   <p class="small muted" style="margin:8px 0 10px">Add them and the coordinator can ask for prices and dates. You can also paste a list or upload a spreadsheet.</p>
   {% endif %}
   {% endif %}
