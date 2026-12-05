@@ -235,18 +235,10 @@ def test_realtors_cannot_see_each_other(tmp_path):
     assert "waiting for you" in c.get("/inbox").text and row.id not in c.get("/inbox").text
 
 
-def test_magic_link_login(tmp_path):
+def test_old_sign_in_links_land_on_the_login_page(tmp_path):
     app, c = make_app(tmp_path)
     assert c.get("/inbox", follow_redirects=False).headers["location"].startswith("/login")
-    c.post("/login", data={"email": "ALEX@example.com", "next": "/settings"})
-    (msg,) = outbox(app, "login_link")
-    link = re.search(r"/auth\?token=\S+", msg.body).group(0)
-    r = c.get(link, follow_redirects=False)
-    assert r.headers["location"] == "/settings"
-    assert c.get("/settings").status_code == 200
-    assert c.get("/auth?token=garbage", follow_redirects=False).headers["location"].startswith("/login")
-    c.post("/login", data={"email": "nobody@example.com"})
-    assert len(outbox(app, "login_link")) == 1  # unknown emails get no link and no error
+    assert c.get("/auth?token=anything", follow_redirects=False).headers["location"].startswith("/login")
 
 
 def test_csrf_and_settings_roundtrip(tmp_path):

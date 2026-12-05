@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block main_class %}narrow{% endblock %}
+{% block title %}Reset your password · Listgents{% endblock %}
+{% block body %}
+<h1>Reset your password</h1>
+{% if sent %}
+<div class="notice">If {{ email }} belongs to an approved Listgents account, a link to set a new password is on its way. It expires in 1 hour. Check your spam folder if it doesn't arrive in a few minutes.</div>
+<p><a href="/login">Back to sign in</a></p>
+{% else %}
+<div class="card">
+  <form method="post" action="/forgot">
+    <label for="email">Your account email</label>
+    <input id="email" name="email" type="email" autocomplete="username" value="{{ email }}" required autofocus>
+    <p class="small muted">We'll email you a link to set a new password. This also works if you've never set one.</p>
+    <button class="btn" type="submit">Email me a link</button>
+  </form>
+</div>
+<p class="small"><a href="/login">Back to sign in</a></p>
+{% endif %}
+{% endblock %}

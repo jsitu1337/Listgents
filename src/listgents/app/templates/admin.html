@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Admin: agents · Listgents{% endblock %}
+{% block body %}
+<style>
+.adm-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);gap:20px;align-items:start}
+@media(max-width:860px){.adm-grid{grid-template-columns:minmax(0,1fr)}}
+.adm table{width:100%;border-collapse:collapse;font-size:14.5px}
+.adm th{text-align:left;font-weight:600;color:var(--soft);font-size:12.5px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.adm td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.adm tr:last-child td{border-bottom:0}
+.pill{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.pill.Active{background:#e3efe8;color:#1f5a43}.pill.Invited{background:#eef2fb;color:#2b4a8a}
+.pill.Invite.expired,.pill.expired{background:#fbefe3;color:#8a4b12}.pill.Not{background:#efefec;color:#55605a}
+.adm .muted{color:var(--soft)}
+.adm form.inline{display:inline}
+@media(max-width:600px){.adm .hide-sm{display:none}}
+</style>
+<p class="eyebrow">Admin</p>
+<h1>Agents</h1>
+{% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
+{% if err %}<div class="err">{{ err }}</div>{% endif %}
+
+<div class="adm-grid adm">
+  <div>
+    <div class="card">
+      <h2 style="margin-top:0">Early-access requests {% if requests %}<span class="muted">({{ requests|length }})</span>{% endif %}</h2>
+      {% if requests %}
+      <table>
+        <thead><tr><th>Agent</th><th class="hide-sm">Brokerage · city</th><th class="hide-sm">Listings/yr</th><th></th></tr></thead>
+        <tbody>
+        {% for r in requests %}
+        <tr>
+          <td><b>{{ r.name }}</b><br><span class="small muted">{{ r.email }}{% if r.phone %} · {{ r.phone }}{% endif %}</span>
+            {% if r.note %}<br><span class="small">“{{ r.note }}”</span>{% endif %}</td>
+          <td class="hide-sm small">{{ r.brokerage or '—' }}{% if r.city %} · {{ r.city }}{% endif %}</td>
+          <td class="hide-sm small">{{ r.listings_per_year or '—' }}</td>
+          <td style="text-align:right;white-space:nowrap">
+            <form class="inline" method="post" action="/admin/requests/{{ r.id }}/approve"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn small" type="submit">Approve and invite</button></form>
+            <form class="inline" method="post" action="/admin/requests/{{ r.id }}/dismiss"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost small" type="submit">Not now</button></form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted small" style="margin:0">No new requests. They arrive from the early-access form on the home page, and you get an email for each one.</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">All accounts</h2>
+      <table>
+        <thead><tr><th>Agent</th><th>Status</th><th class="hide-sm">Listings</th><th></th></tr></thead>
+        <tbody>
+        {% for row in rows %}{% set a = row.a %}
+        <tr>
+          <td><b>{{ a.name }}</b>{% if row.demo %} <span class="small muted">(demo)</span>{% endif %}<br><span class="small muted">{{ a.email }}{% if a.brokerage %} · {{ a.brokerage }}{% endif %}</span></td>
+          <td><span class="pill {{ row.status.split()[0] }} {{ 'expired' if 'expired' in row.status }}">{{ row.status }}</span>{% if row.when %}<br><span class="small muted">{{ row.when|fmt('%b %-d') }}</span>{% endif %}</td>
+          <td class="hide-sm">{{ row.listings }}</td>
+          <td style="text-align:right">
+            {% if not row.demo %}
+            <form class="inline" method="post" action="/admin/agents/{{ a.id }}/invite"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+              <button class="btn ghost small" type="submit">{{ 'Send reset link' if a.password_hash else ('Resend invite' if a.invited_at else 'Send invite') }}</button></form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Add an agent</h2>
+    <p class="small muted">For agents you've talked to directly. They get an email with a link to create their password.</p>
+    <form method="post" action="/admin/agents">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label for="a-name">Name</label><input id="a-name" name="name" required>
+      <label for="a-email">Email</label><input id="a-email" name="email" type="email" required>
+      <label for="a-brokerage">Brokerage <span class="muted">(optional)</span></label><input id="a-brokerage" name="brokerage">
+      <label for="a-phone">Mobile <span class="muted">(optional, for their alerts)</span></label><input id="a-phone" name="phone" type="tel">
+      <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" name="send" value="1" checked style="width:auto"> Email the invite now</label>
+      <button class="btn" type="submit" style="margin-top:12px">Add agent</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

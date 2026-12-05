@@ -101,10 +101,11 @@ def test_send_failure_is_recorded_not_raised(tmp_path):
     assert row.status == "failed" and "403" in row.error and "not verified" in row.error
 
 
-def test_sign_in_link_goes_out_through_resend(tmp_path):
+def test_password_reset_goes_out_through_resend(tmp_path):
     app, c, fake = make(tmp_path)
-    c.post("/login", data={"email": "alex@example.com"})
-    assert fake.sent and fake.sent[-1]["to"] == ["alex@example.com"] and "/auth?token=" in fake.sent[-1]["text"]
+    c.post("/forgot", data={"email": "alex@example.com"})
+    assert fake.sent and fake.sent[-1]["to"] == ["alex@example.com"] and "/set-password?token=" in fake.sent[-1]["text"]
+    assert fake.sent[-1]["from"] == "Listgents <hello@listgents.com>"
 
 
 # --- webhook signature ----------------------------------------------------------------------

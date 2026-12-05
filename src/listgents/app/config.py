@@ -82,6 +82,7 @@ class AppConfig:
     # code stays so it can come back. Defaults on here so older tests keep covering it; from_env reads
     # LEADS_ENABLED, which is off unless set.
     leads_enabled: bool = True
+    admin_emails: str = ""  # comma-separated; who can approve agents at /admin (falls back to NOTIFY_EMAIL)
     followupboss_system_key: str = ""
 
     warnings: list[str] = field(default_factory=list)
@@ -116,6 +117,7 @@ class AppConfig:
             default_from_email=_env("DEFAULT_FROM_EMAIL"),
             resend_api_key=_env("RESEND_API_KEY"),
             leads_enabled=_env("LEADS_ENABLED", "false").lower() in ("1", "true", "yes", "on"),
+            admin_emails=_env("ADMIN_EMAILS"),
             resend_webhook_secret=_env("RESEND_WEBHOOK_SECRET"),
             resend_inbound_address=_env("RESEND_INBOUND_ADDRESS"),
             notify_email=_env("NOTIFY_EMAIL"),
@@ -151,6 +153,10 @@ class AppConfig:
     @property
     def email_send_live(self) -> bool:
         return bool(self.resend_api_key or self.postmark_server_token)
+
+    def is_admin(self, email: str | None) -> bool:
+        allowed = {e.strip().lower() for e in (self.admin_emails or self.notify_email or "").split(",") if e.strip()}
+        return bool(email) and email.strip().lower() in allowed
 
     @property
     def email_provider(self) -> str:
