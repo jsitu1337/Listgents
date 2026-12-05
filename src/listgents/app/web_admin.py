@@ -48,8 +48,12 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg) -> None:
             rows.append({"a": a, "status": status, "when": when, "listings": listings.get(a.id, 0),
                          "demo": a.email.lower().endswith("@example.com"), "me": a.id == me.id,
                          "credits": len(bl.open_credits(db, a.id))})
+        refunds = []
+        for c in bl.refund_requests(db):
+            refunds.append({"c": c, "agent": db.get(Realtor, c.realtor_id),
+                            "listing": db.get(CoordListing, c.listing_id) if c.listing_id else None})
         return render(request, "admin.html", {"realtor": me, "csrf": csrf, "requests": requests, "rows": rows,
-                                              "msg": msg, "err": err})
+                                              "msg": msg, "err": err, "refunds": refunds})
 
     @app.post("/admin/requests/{req_id}/approve")
     def approve(request: Request, req_id: str, csrf_token: str = Form(...), ctx=Depends(admin)):
@@ -157,3 +161,35 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg) -> None:
         bl.comp(db, me, agent)
         db.commit()
         return RedirectResponse(f"/admin?msg=Gave+{agent.name}+a+free+listing", status_code=303)
+
+    @app.post("/admin/refunds/{credit_id}/{op}")
+    def refund_decide(request: Request, credit_id: str, op: str, csrf_token: str = Form(...), ctx=Depends(admin)):
+        from listgents.app.db import ListingCredit
+        from listgents.app.senders import Outgoing
+
+        me, _, db = ctx
+        check_csrf(request, csrf_token)
+        c = db.get(ListingCredit, credit_id)
+        if c is None or op not in ("refund", "decline"):
+            raise HTTPException(status_code=404)
+        agent = db.get(Realtor, c.realtor_id)
+        amount = f"${(c.amount_cents or 0) / 100:,.2f}"
+        if op == "decline":
+            bl.decline_refund(db, me, c)
+            db.commit()
+            return RedirectResponse(f"/admin?msg=Declined.+Reply+to+{agent.name}+yourself+to+explain+why.#refunds",
+                                    status_code=303)
+        try:
+            bl.issue_refund(db, app.state.stripe, me, c)
+        except bl.BillingError as e:
+            db.rollback()
+            return RedirectResponse(f"/admin?err=Stripe+said:+{e}".replace(" ", "+") + "#refunds", status_code=303)
+        first = agent.name.split()[0] if agent.name else "there"
+        app.state.svc.outbox.send(db, agent, Outgoing(
+            "email", agent.email,
+            f"Hi {first},\n\nYour refund of {amount} is done. It goes back to the card you paid with and usually "
+            "shows up in 5 to 10 business days." + (" The coordinator is paused for that listing." if c.listing_id
+                                                    else "") + "\n\nThanks for trying Listgents.\n\nListgents",
+            subject=f"Your {amount} refund is on its way"), purpose="account")
+        db.commit()
+        return RedirectResponse(f"/admin?msg=Refunded+{amount}+to+{agent.name}.#refunds", status_code=303)

@@ -25,6 +25,28 @@
 
 <div class="adm-grid adm">
   <div>
+    {% if refunds %}
+    <div class="card" id="refunds">
+      <h2 style="margin-top:0">Refund requests <span class="muted">({{ refunds|length }})</span></h2>
+      <table>
+        <thead><tr><th>Agent</th><th>Amount</th><th></th></tr></thead>
+        <tbody>
+        {% for r in refunds %}{% set c = r.c %}
+        <tr>
+          <td><b>{{ r.agent.name }}</b><br><span class="small muted">{{ r.agent.email }} · asked {{ c.refund_requested_at|local('%b %-d') }}</span>
+            <div class="small">{% if r.listing %}{{ r.listing.address }} · created {{ r.listing.created_at|local('%b %-d') }}{% else %}Unused credit{% endif %}</div>
+            {% if c.refund_reason %}<div class="small muted" style="margin-top:4px">"{{ c.refund_reason }}"</div>{% endif %}</td>
+          <td>${{ "%.2f"|format((c.amount_cents or 0) / 100) }}</td>
+          <td style="text-align:right" class="acct-act">
+            <form class="inline" method="post" action="/admin/refunds/{{ c.id }}/refund" onsubmit="return confirm('Refund ${{ "%.2f"|format((c.amount_cents or 0) / 100) }} to {{ r.agent.name|e }} through Stripe?{% if r.listing %} The coordinator will be paused for that listing.{% endif %}')"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn small" type="submit">Refund</button></form>
+            <form class="inline" method="post" action="/admin/refunds/{{ c.id }}/decline"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost small" type="submit">Decline</button></form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
     <div class="card">
       <h2 style="margin-top:0">Early-access requests {% if requests %}<span class="muted">({{ requests|length }})</span>{% endif %}</h2>
       {% if requests %}

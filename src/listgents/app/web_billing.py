@@ -75,6 +75,40 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg, get_db, stripe: bl.
             "realtor": realtor, "csrf": csrf, "price": price_or_none(), "a": bl.allowance(db, cfg, stripe, realtor),
             "pending": True, "error": "", "canceled": 0, "terms_ok": True})
 
+    @app.post("/account/billing/{credit_id}/refund")
+    def refund_request(request: Request, credit_id: str, csrf_token: str = Form(...), reason: str = Form(""),
+                       ctx=Depends(current)):
+        from listgents.app.db import CoordListing, ListingCredit
+        from listgents.app.senders import Outgoing
+
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        c = db.get(ListingCredit, credit_id)
+        if c is None or c.realtor_id != realtor.id:
+            raise HTTPException(status_code=404)
+        try:
+            bl.request_refund(db, realtor, c, reason)
+        except bl.BillingError as e:
+            return RedirectResponse(f"/account/billing?error={_q(str(e))}", status_code=303)
+        listing = db.get(CoordListing, c.listing_id) if c.listing_id else None
+        amount = f"${(c.amount_cents or 0) / 100:,.2f}"
+        what = f"the listing at {listing.address}" if listing else "an unused listing credit"
+        svc = app.state.svc
+        svc.outbox.send_system(cfg.notify_email, f"Refund request: {realtor.name}, {amount}",
+                               f"{realtor.name} ({realtor.email}) asked for a refund of {amount} for {what}.\n\n"
+                               f"Reason: {c.refund_reason or '(none given)'}\n\n"
+                               f"Refund or decline it here: {cfg.app_base_url}/admin#refunds")
+        first = realtor.name.split()[0] if realtor.name else "there"
+        svc.outbox.send(db, realtor, Outgoing(
+            "email", realtor.email,
+            f"Hi {first},\n\nWe got your refund request for {what} ({amount}). We'll review it within one "
+            "business day and email you when it's done. Refunds go back to the card you paid with and usually "
+            "show up in 5 to 10 business days.\n\nListgents", subject="We got your refund request"),
+            purpose="account")
+        db.commit()
+        return RedirectResponse("/account/billing?msg=Refund+requested.+We%27ll+email+you+within+one+business+day.",
+                                status_code=303)
+
     @app.post("/webhooks/stripe")
     async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
         body = await request.body()

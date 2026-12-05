@@ -319,6 +319,10 @@ class ListingCredit(Base):
     receipt_url: Mapped[str | None] = mapped_column(String(500))
     note: Mapped[str | None] = mapped_column(String(200))
     listing_id: Mapped[str | None] = mapped_column(ForeignKey("coord_listings.id"))  # set when used
+    refund_status: Mapped[str | None] = mapped_column(String(10))  # requested | refunded | declined
+    refund_reason: Mapped[str | None] = mapped_column(Text)
+    refund_requested_at: Mapped[datetime | None] = mapped_column(DateTime)
+    refund_decided_at: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime)
 

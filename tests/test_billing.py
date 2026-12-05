@@ -203,3 +203,83 @@ def test_signature_helper():
     assert not bl.verify_webhook("s", h, body, at=2000)  # too old
     assert not bl.verify_webhook("s", h, b'{"a":2}', at=1100)
     assert bl.Price(14900, "usd").label == "$149" and bl.Price(9950, "usd").label == "$99.50"
+
+
+def test_refund_request_and_admin_refund(tmp_path):
+    app, c, fake, rid = setup(tmp_path)
+    refunds = []
+    orig = fake.handle
+
+    def handle(req):
+        if req.url.path == "/v1/refunds":
+            refunds.append(dict(httpx.QueryParams(req.content.decode())))
+            return httpx.Response(200, json={"id": "re_1", "status": "succeeded"})
+        return orig(req)
+
+    fake.http = httpx.Client(transport=httpx.MockTransport(handle))
+    app.state.stripe.http = fake.http
+    new_listing(c, "1 First St")
+    fake.paid("cs_one", rid, pi="pi_9")
+    c.get("/billing/done?session_id=cs_one")
+    r = new_listing(c, "2 Paid St")
+    lid = r.headers["location"].split("/")[2].split("?")[0]
+    page = c.get("/account/billing").text
+    assert "Request a refund" in page
+    with app.state.db.session() as s:
+        cid = s.scalar(select(ListingCredit).where(ListingCredit.realtor_id == rid)).id
+    r = c.post(f"/account/billing/{cid}/refund", data={"csrf_token": tok(c, "/account"), "reason": "Seller backed out"})
+    assert "Refund requested" in r.text and "Request a refund" not in r.text
+    # a second request isn't allowed
+    r = c.post(f"/account/billing/{cid}/refund", data={"csrf_token": tok(c, "/account")})
+    assert "can&#39;t be refunded" in r.text or "can't be refunded" in r.text
+    # admin sees it and refunds through Stripe
+    with app.state.db.session() as s:
+        boss = Realtor(name="Jason Situ", email="jason@listgents.com", onboarded_at=now())
+        s.add(boss)
+        s.flush()
+        acct.accept_terms(s, boss, "t")
+        pw.set_password(s, boss, "boss-password-1")
+        s.commit()
+    b = TestClient(app)
+    b.post("/login", data={"email": "jason@listgents.com", "password": "boss-password-1"})
+    adm = b.get("/admin").text
+    assert "Refund requests" in adm and "Seller backed out" in adm and "2 Paid St" in adm
+    r = b.post(f"/admin/refunds/{cid}/refund", data={"csrf_token": tok(b, "/admin")})
+    assert "Refunded $149.00 to Dana Cole" in r.text and "Refund requests" not in r.text
+    assert refunds == [{"payment_intent": "pi_9", "reason": "requested_by_customer", "metadata[credit_id]": cid}]
+    with app.state.db.session() as s:
+        cr = s.get(ListingCredit, cid)
+        assert cr.status == "refunded" and s.get(CoordListing, lid).paused_at is not None
+    # Stripe's own webhook for that refund changes nothing more
+    hook(c, {"type": "charge.refunded", "data": {"object": {"payment_intent": "pi_9", "refunded": True}}})
+    assert "refunded" in c.get("/account/billing").text
+
+
+def test_refund_window_and_decline(tmp_path):
+    app, c, fake, rid = setup(tmp_path)
+    new_listing(c, "1 First St")
+    fake.paid("cs_one", rid, pi="pi_8")
+    c.get("/billing/done?session_id=cs_one")
+    lid = new_listing(c, "2 Paid St").headers["location"].split("/")[2].split("?")[0]
+    with app.state.db.session() as s:
+        s.get(CoordListing, lid).created_at = now() - timedelta(days=8)  # past the 7 days
+        s.commit()
+        cid = s.scalar(select(ListingCredit).where(ListingCredit.realtor_id == rid)).id
+    assert "Request a refund" not in c.get("/account/billing").text
+    with app.state.db.session() as s:
+        s.get(CoordListing, lid).created_at = now() - timedelta(days=2)
+        s.commit()
+    c.post(f"/account/billing/{cid}/refund", data={"csrf_token": tok(c, "/account")})
+    with app.state.db.session() as s:
+        boss = Realtor(name="Jason Situ", email="jason@listgents.com", onboarded_at=now())
+        s.add(boss)
+        s.flush()
+        acct.accept_terms(s, boss, "t")
+        pw.set_password(s, boss, "boss-password-1")
+        s.commit()
+    b = TestClient(app)
+    b.post("/login", data={"email": "jason@listgents.com", "password": "boss-password-1"})
+    r = b.post(f"/admin/refunds/{cid}/decline", data={"csrf_token": tok(b, "/admin")})
+    assert "Declined" in r.text
+    with app.state.db.session() as s:
+        assert s.get(ListingCredit, cid).status == "paid"

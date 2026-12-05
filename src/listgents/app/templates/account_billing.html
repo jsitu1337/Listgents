@@ -7,11 +7,14 @@
 .bill td,.bill th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
 .bill th{color:var(--soft);font-weight:600;font-size:12.5px}.bill tr:last-child td{border-bottom:0}
 .bill{width:100%;border-collapse:collapse}
+.bill tr:has(+ .refund-row) td{border-bottom:0}.refund-row td{padding-top:0}
+details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{width:100%;min-height:0;height:auto}
 @media(max-width:700px){.stats{grid-template-columns:minmax(0,1fr)}}
 {% endblock %}
 {% block body %}
 {% include "_account_head.html" %}
 {% if error %}<div class="err">{{ error }}</div>{% endif %}
+{% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
 
 <div class="card">
   <h2 style="margin-top:0">How billing works</h2>
@@ -42,8 +45,21 @@
       <td>{{ (c.paid_at or c.created_at)|local('%b %-d, %Y') }}</td>
       <td>{% if c.source == 'comp' %}Listing credit (complimentary){% else %}One listing{% endif %}{% if c.status == 'refunded' %} <span class="small muted">· refunded</span>{% elif c.listing_id %} <span class="small muted">· used</span>{% endif %}</td>
       <td>{% if c.amount_cents %}${{ "%.2f"|format(c.amount_cents / 100) }}{% else %}Free{% endif %}</td>
-      <td style="text-align:right">{% if c.receipt_url %}<a class="small" href="{{ c.receipt_url }}" target="_blank" rel="noopener">Receipt</a>{% endif %}</td>
+      <td style="text-align:right">{% if c.receipt_url %}<a class="small" href="{{ c.receipt_url }}" target="_blank" rel="noopener">Receipt</a>{% endif %}
+        {% if c.refund_status == 'requested' %}<div class="small muted">Refund requested</div>
+        {% elif c.refund_status == 'declined' and c.id not in refundable %}<div class="small muted">Refund declined</div>{% endif %}</td>
     </tr>
+    {% if c.id in refundable %}
+    <tr class="refund-row"><td colspan="4">
+      <details class="refund"><summary class="small">Request a refund <span class="muted">· until {{ refundable[c.id]|local('%b %-d') }}</span></summary>
+        <form method="post" action="/account/billing/{{ c.id }}/refund"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <label class="small" for="r{{ c.id }}" style="margin:8px 0 4px">What went wrong? (optional)</label>
+          <textarea id="r{{ c.id }}" name="reason" rows="3" placeholder="Helps us fix it for the next agent."></textarea>
+          <div class="row" style="gap:8px;margin-top:8px"><button class="btn small" type="submit">Request refund</button>
+          <span class="small muted">{% if c.listing_id %}The coordinator pauses this listing if the refund goes through.{% else %}Full refund to your card.{% endif %}</span></div>
+        </form></details>
+    </td></tr>
+    {% endif %}
     {% endfor %}
     </tbody>
   </table>

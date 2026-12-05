@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import time
 from dataclasses import dataclass
+from datetime import timedelta
 
 import httpx
 from sqlalchemy import func, select
@@ -96,6 +97,10 @@ class Stripe:
             data["customer_email"] = realtor.email
             data["customer_creation"] = "always"
         return self._call("POST", "/checkout/sessions", data=data)["url"]
+
+    def refund(self, payment_intent: str, credit_id: str) -> dict:
+        return self._call("POST", "/refunds", data={"payment_intent": payment_intent, "reason": "requested_by_customer",
+                                                    "metadata[credit_id]": credit_id})
 
     def session(self, session_id: str) -> dict:
         return self._call("GET", f"/checkout/sessions/{session_id}",
@@ -219,6 +224,7 @@ def record_refund(db: Session, charge: dict) -> ListingCredit | None:
         return c
     if c.status != "refunded":
         c.status = "refunded"
+        c.refund_status, c.refund_decided_at = "refunded", c.refund_decided_at or now()
         log_event(db, "listing_refunded", "stripe", c.realtor_id, None, credit=c.id, listing_id=c.listing_id)
     return c
 
@@ -236,3 +242,62 @@ def history(db: Session, realtor_id: str) -> list[ListingCredit]:
     return db.scalars(select(ListingCredit).where(ListingCredit.realtor_id == realtor_id,
                                                   ListingCredit.status != "pending")
                       .order_by(ListingCredit.created_at.desc())).all()
+
+
+# --- refunds ------------------------------------------------------------------------------------------
+
+REFUND_DAYS_USED = 7  # after creating the paid listing
+REFUND_DAYS_UNUSED = 30  # after paying, for a credit not used yet
+
+
+def refund_deadline(db: Session, c: ListingCredit):
+    """When this payment stops being refundable, or None if it never was (comped, refunded, unpaid)."""
+    if c.source != "stripe" or c.status != "paid" or not c.payment_intent:
+        return None
+    if c.listing_id:
+        listing = db.get(CoordListing, c.listing_id)
+        return listing.created_at + timedelta(days=REFUND_DAYS_USED) if listing else None
+    return (c.paid_at or c.created_at) + timedelta(days=REFUND_DAYS_UNUSED)
+
+
+def can_request_refund(db: Session, c: ListingCredit) -> bool:
+    d = refund_deadline(db, c)
+    return d is not None and now() <= d and c.refund_status in (None, "declined")
+
+
+def request_refund(db: Session, realtor: Realtor, c: ListingCredit, reason: str) -> None:
+    if c.realtor_id != realtor.id or not can_request_refund(db, c):
+        raise BillingError("This payment can't be refunded anymore. Email us if something went wrong.")
+    c.refund_status, c.refund_requested_at, c.refund_decided_at = "requested", now(), None
+    c.refund_reason = (reason or "").strip()[:2000] or None
+    log_event(db, "refund_requested", f"realtor:{realtor.id}", realtor.id, None, credit=c.id,
+              listing_id=c.listing_id)
+
+
+def issue_refund(db: Session, stripe: Stripe, admin: Realtor, c: ListingCredit) -> None:
+    """Refund through Stripe. A refunded listing is paused so nothing more goes out for it."""
+    if c.status == "refunded":
+        return
+    if c.source != "stripe" or not c.payment_intent:
+        raise BillingError("Only card payments can be refunded.")
+    stripe.refund(c.payment_intent, c.id)
+    c.status, c.refund_status, c.refund_decided_at = "refunded", "refunded", now()
+    if c.listing_id:
+        from listgents.app import coordinator as co
+
+        listing = db.get(CoordListing, c.listing_id)
+        realtor = db.get(Realtor, c.realtor_id)
+        if listing and not listing.paused_at:
+            co.pause_listing(db, realtor, listing)
+    log_event(db, "listing_refunded", f"realtor:{admin.id}", c.realtor_id, None, credit=c.id,
+              listing_id=c.listing_id)
+
+
+def decline_refund(db: Session, admin: Realtor, c: ListingCredit) -> None:
+    c.refund_status, c.refund_decided_at = "declined", now()
+    log_event(db, "refund_declined", f"realtor:{admin.id}", c.realtor_id, None, credit=c.id)
+
+
+def refund_requests(db: Session) -> list[ListingCredit]:
+    return db.scalars(select(ListingCredit).where(ListingCredit.refund_status == "requested")
+                      .order_by(ListingCredit.refund_requested_at)).all()
