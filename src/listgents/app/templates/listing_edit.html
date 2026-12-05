@@ -13,7 +13,10 @@
     <div class="grid2"><div><label for="price">List price</label><input id="price" name="list_price" inputmode="numeric" value="{{ l.list_price or '' }}"></div>
       <div class="grid2" style="gap:0 10px"><div><label for="beds">Beds</label><input id="beds" name="beds" inputmode="numeric" value="{{ l.beds or '' }}"></div>
         <div><label for="baths">Baths</label><input id="baths" name="baths" value="{{ l.baths or '' }}"></div></div></div>
-    <div class="grid2"><div><label for="sqft">Square feet</label><input id="sqft" name="sqft" inputmode="numeric" value="{{ l.sqft or '' }}"></div><div></div></div>
+    <div class="grid2"><div><label for="sqft">Square feet</label><input id="sqft" name="sqft" inputmode="numeric" value="{{ l.sqft or '' }}"></div>
+      <div><label for="lot_sqft">Lot (sq ft)</label><input id="lot_sqft" name="lot_sqft" inputmode="numeric" value="{{ l.lot_sqft or '' }}"></div></div>
+    <div class="grid2"><div><label for="year_built">Year built</label><input id="year_built" name="year_built" inputmode="numeric" value="{{ l.year_built or '' }}"></div>
+      <div><label for="property_type">Type</label><input id="property_type" name="property_type" value="{{ l.property_type or '' }}" placeholder="Single Family"></div></div>
     <label for="access">Access notes <span class="muted" style="font-weight:400">— sent to vendors with requests, bookings and check-ins</span></label>
     <input id="access" name="access_notes" value="{{ l.access_notes or '' }}" placeholder="Lockbox on side gate, dog at home">
   </div>

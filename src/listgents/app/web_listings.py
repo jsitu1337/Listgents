@@ -9,12 +9,13 @@ from datetime import date, timedelta
 from urllib.parse import quote as urlquote
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy import func, select
 
 import secrets as pysecrets
 
 from listgents.app import coordinator as co
+from listgents.app.property_data import TYPES as HOME_TYPES, LookupUnavailable, PropertyLookup, summary
 from listgents.app import vendor_inbox as vi
 from listgents.app.db import (
     LISTING_STAGES, Action, Channel, CoordListing, CoordTask, Event, Nudge, Quote, Vendor, VendorMessage, log_event,
@@ -35,6 +36,32 @@ COST_STATES = {"not_asked": "Not asked yet", "asking": "Waiting on quotes", "quo
 
 def _safe_next(nxt: str, default: str) -> str:
     return nxt if nxt.startswith("/") and not nxt.startswith("//") else default
+
+
+
+def _home_fields(form) -> dict:
+    """Beds, baths, size, lot, year and type from the form, plus what the lookup found (location, features)."""
+    import json as _json
+
+    def txt(k):
+        return (form.get(k) or "").strip() or None
+
+    out = {"beds": _int(form.get("beds")), "baths": txt("baths"), "sqft": _int(form.get("sqft")),
+           "lot_sqft": _int(form.get("lot_sqft")), "year_built": _int(form.get("year_built")),
+           "property_type": txt("property_type"), "zip": txt("zip")}
+    for k in ("latitude", "longitude"):
+        try:
+            out[k] = float(form.get(k)) if form.get(k) else None
+        except ValueError:
+            out[k] = None
+    try:
+        feats = _json.loads(form.get("home_features") or "null")
+        out["home_features"] = feats if isinstance(feats, dict) else None
+    except ValueError:
+        out["home_features"] = None
+    out["facts_source"] = "rentcast" if form.get("facts_source") == "rentcast" else (
+        "agent" if any(out[k] for k in ("beds", "sqft", "year_built")) else None)
+    return out
 
 
 def _int(raw: str | None) -> int | None:
@@ -109,6 +136,24 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
                                                  "stats": stats, "stages": STAGE_LABELS, "today": today,
                                                  "rule": co.describe_rule(settings)})
 
+    lookup_svc = PropertyLookup(cfg)
+    app.state.property_lookup = lookup_svc
+
+    @app.get("/listings/lookup")
+    def listing_lookup(address: str = "", city: str = "", ctx=Depends(current)):
+        """Home details by address, for the New listing form."""
+        realtor, _, db = ctx
+        try:
+            facts = lookup_svc.lookup(db, realtor.id, address, city)
+        except LookupUnavailable as e:
+            db.commit()
+            return JSONResponse({"ok": False, "message": str(e)})
+        db.commit()
+        if facts is None:
+            return JSONResponse({"ok": False, "message": "No public record found for that address. "
+                                 "Check the street and city, or enter the details by hand."})
+        return JSONResponse({"ok": True, "facts": facts.as_dict(), "summary": summary(facts)})
+
     @app.get("/listings/new", response_class=HTMLResponse)
     def listing_new(request: Request, ctx=Depends(current), error: str = ""):
         realtor, csrf, db = ctx
@@ -120,7 +165,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             "realtor": realtor, "csrf": csrf, "groups": co.GROUPS, "trades": co.TRADES, "have": have,
             "defaults": co.default_items(st), "default_notes": st.default_item_notes or {},
             "error": error, "default_start": today + timedelta(days=1),
-            "default_live": today + timedelta(days=co.days_to_live(st))})
+            "default_live": today + timedelta(days=co.days_to_live(st)),
+            "lookup_on": lookup_svc.enabled, "home_types": HOME_TYPES})
 
     @app.post("/listings/new")
     async def listing_create(request: Request, ctx=Depends(current)):
@@ -143,7 +189,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             seller_name=(form.get("seller_name") or "").strip() or None,
             seller_email=(form.get("seller_email") or "").strip() or None,
             seller_phone=e164(form.get("seller_phone")), list_price=_int(form.get("list_price")),
-            access_notes=(form.get("access_notes") or "").strip() or None)
+            access_notes=(form.get("access_notes") or "").strip() or None, **_home_fields(form))
         db.commit()
         return RedirectResponse(f"/listings/{listing.id}?created=1", status_code=303)
 
@@ -687,7 +733,9 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
             "address": text("address"), "city": text("city"), "seller_name": text("seller_name"),
             "seller_email": (text("seller_email") or "").lower() or None, "seller_phone": e164(form.get("seller_phone")),
             "list_price": _int(form.get("list_price")), "beds": _int(form.get("beds")), "baths": text("baths"),
-            "sqft": _int(form.get("sqft")), "access_notes": text("access_notes"), **dates}, today_fn())
+            "sqft": _int(form.get("sqft")), "lot_sqft": _int(form.get("lot_sqft")),
+            "year_built": _int(form.get("year_built")), "property_type": text("property_type"),
+            "access_notes": text("access_notes"), **dates}, today_fn())
         db.commit()
         return back(f"/listings/{listing.id}", done="Saved." if changed else "No changes.")
 

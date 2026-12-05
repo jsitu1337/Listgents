@@ -82,7 +82,9 @@ class AppConfig:
     # code stays so it can come back. Defaults on here so older tests keep covering it; from_env reads
     # LEADS_ENABLED, which is off unless set.
     leads_enabled: bool = True
-    admin_emails: str = ""  # comma-separated; who can approve agents at /admin (falls back to NOTIFY_EMAIL)
+    admin_emails: str = ""
+    rentcast_api_key: str = ""  # home details by address (public records); blank = agents type them in
+    property_lookups_per_month: int = 45  # stay under the free plan's 50  # comma-separated; who can approve agents at /admin (falls back to NOTIFY_EMAIL)
     followupboss_system_key: str = ""
 
     warnings: list[str] = field(default_factory=list)
@@ -118,6 +120,8 @@ class AppConfig:
             resend_api_key=_env("RESEND_API_KEY"),
             leads_enabled=_env("LEADS_ENABLED", "false").lower() in ("1", "true", "yes", "on"),
             admin_emails=_env("ADMIN_EMAILS"),
+            rentcast_api_key=_env("RENTCAST_API_KEY"),
+            property_lookups_per_month=int(_env("PROPERTY_LOOKUPS_PER_MONTH", "45") or 45),
             resend_webhook_secret=_env("RESEND_WEBHOOK_SECRET"),
             resend_inbound_address=_env("RESEND_INBOUND_ADDRESS"),
             notify_email=_env("NOTIFY_EMAIL"),

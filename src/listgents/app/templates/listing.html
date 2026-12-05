@@ -12,7 +12,7 @@
 <div class="spread" style="align-items:flex-end">
   <div>
     <h1 style="margin-bottom:2px">{{ l.address }}</h1>
-    <div class="muted">{{ l.city or "" }}{% if l.list_price %} · ${{ "{:,}".format(l.list_price) }}{% endif %}{% if l.beds %} · {{ l.beds }} bd{% endif %}{% if l.baths %} · {{ l.baths }} ba{% endif %}{% if l.sqft %} · {{ "{:,}".format(l.sqft) }} sqft{% endif %}{% if l.seller_name %} · Seller: {{ l.seller_name }}{% endif %}</div>
+    <div class="muted">{{ l.city or "" }}{% if l.list_price %} · ${{ "{:,}".format(l.list_price) }}{% endif %}{% if l.beds %} · {{ l.beds }} bd{% endif %}{% if l.baths %} · {{ l.baths }} ba{% endif %}{% if l.sqft %} · {{ "{:,}".format(l.sqft) }} sqft{% endif %}{% if l.lot_sqft %} · {{ "{:,}".format(l.lot_sqft) }} sqft lot{% endif %}{% if l.year_built %} · Built {{ l.year_built }}{% endif %}{% if l.seller_name %} · Seller: {{ l.seller_name }}{% endif %}</div>
   </div>
   <form method="post" action="/listings/{{ l.id }}/stage" class="row">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
