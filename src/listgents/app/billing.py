@@ -164,15 +164,34 @@ class Stripe:
             out[0].default = True  # Stripe uses the newest card when none is set
         return sorted(out, key=lambda c: not c.default)
 
-    def add_card_popup(self, realtor: Realtor) -> dict:
-        """Stripe's card form for a pop-up on the Billing tab (no charge). Returns the session id and client secret."""
-        s = self._call("POST", "/checkout/sessions", data={
-            "mode": "setup", "ui_mode": "embedded_page", "redirect_on_completion": "never",
-            "managed_payments[enabled]": "false",  # Managed Payments (on by default) refuses setup mode
-            "customer": self.ensure_customer(realtor), "currency": "usd",
-            "allowed_payment_method_types[0]": "card", "client_reference_id": realtor.id,
+    def card_setup(self, realtor: Realtor) -> dict:
+        """Start saving a card from our own form (Stripe's card fields). Returns the SetupIntent's client secret.
+        Payment methods follow the Dashboard settings (payment_method_types is gone in 2026-09-30.endive)."""
+        si = self._call("POST", "/setup_intents", data={
+            "customer": self.ensure_customer(realtor), "usage": "on_session",
+            "automatic_payment_methods[enabled]": "true",
             "metadata[realtor_id]": realtor.id, "metadata[purpose]": "add_card"})
-        return {"session_id": s["id"], "client_secret": s["client_secret"]}
+        return {"id": si["id"], "client_secret": si["client_secret"]}
+
+    def finish_card_setup(self, realtor: Realtor, setup_intent: str, make_default: bool) -> str | None:
+        """The card form finished: check the SetupIntent is this agent's and succeeded. Returns the card's id."""
+        si = self._call("GET", f"/setup_intents/{setup_intent}")
+        cust = si.get("customer")
+        cust = cust.get("id") if isinstance(cust, dict) else cust
+        if cust != realtor.stripe_customer_id or si.get("status") != "succeeded":
+            return None
+        pm = si.get("payment_method")
+        pm = pm.get("id") if isinstance(pm, dict) else pm
+        if not pm:
+            return None
+        cards = self.cards(realtor.stripe_customer_id)
+        if make_default or len(cards) <= 1:  # the first card is always the default
+            self.make_default(realtor.stripe_customer_id, pm)
+        try:  # so Checkout offers it when they pay for a listing
+            self._call("POST", f"/payment_methods/{pm}", data={"allow_redisplay": "always"})
+        except BillingError:
+            pass
+        return pm
 
     def add_card_checkout(self, realtor: Realtor, success_url: str, cancel_url: str) -> str:
         """A Stripe page where the agent adds a card (no charge); returns its URL."""
