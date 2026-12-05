@@ -31,7 +31,7 @@
     <form method="post" action="/onboarding/vendors" enctype="multipart/form-data" class="card">
       <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="import">
       <h3>Paste a list or upload a file</h3>
-      <p class="small muted" style="margin:0 0 6px">One vendor per line: name, company, trade, email, phone, preferred. A spreadsheet or contacts export (CSV) works too.</p>
+      <p class="small muted" style="margin:0 0 6px">One vendor per line: name, company, trade, email, phone, preferred, cities. A spreadsheet or contacts export (CSV) works too.</p>
       <textarea name="paste" rows="6" style="min-height:130px;font-size:13.5px" placeholder="Luis Ortega, Ortega Painting, painter, luis@ortegapainting.com, 510-555-0123, yes&#10;Rosa Lima, Sparkle Cleaning, house cleaner, , 510-555-0144&#10;Megan Holt, Holt Staging, staging, megan@holtstaging.com"></textarea>
       <label for="file" style="margin-top:8px">Or upload a CSV</label>
       <input id="file" type="file" name="file" accept=".csv,.txt,text/csv">

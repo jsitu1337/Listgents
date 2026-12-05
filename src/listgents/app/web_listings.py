@@ -442,6 +442,8 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         vendors = {v.id: v for v in db.scalars(select(Vendor).where(Vendor.realtor_id == realtor.id))}
         asked = {q.vendor_id for q in quotes if q.status != "withdrawn"}
         available = [v for v in vendors.values() if v.trade == task.trade and v.id not in asked]
+        available.sort(key=lambda v: (not co.serves(v, listing), not v.preferred, v.name))
+        away_ids = {v.id for v in available if not co.serves(v, listing)}
         actions = db.scalars(select(Action).where(Action.task_id == task.id, Action.status == "pending")).all()
         deps = [s.by_key[k] for k in task.depends_on if k in s.by_key]
         blocks = [v for v in s.tasks if task.key in (v.task.depends_on or [])]
@@ -462,7 +464,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         return render(request, "task.html", {
             "thread": thread, "to_check": to_check, "asked_vendors": asked_vendors,
             "realtor": realtor, "csrf": csrf, "l": listing, "t": task, "s": s, "v": planned, "quotes": quotes,
-            "vendors": vendors, "available": available, "actions": actions, "deps": deps, "blocks": blocks,
+            "vendors": vendors, "available": available, "away_ids": away_ids, "place": co.place_of(listing), "actions": actions, "deps": deps, "blocks": blocks,
             "live_if": live_if, "error": error, "done": done, "trades": co.TRADES, "labels": ACTION_LABELS,
             "scope": co.scope_text(task), "rule": co.describe_rule(settings, listing),
             "cap": co.cap_for(settings, listing, task.trade), "auto_note": auto_note,
@@ -654,16 +656,29 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
     @app.post("/vendors")
     def vendor_add(request: Request, ctx=Depends(current), csrf_token: str = Form(...), name: str = Form(...),
                    company: str = Form(""), trade: str = Form(...), email: str = Form(""), phone: str = Form(""),
-                   prefers: str = Form("email"), preferred: str = Form("")):
+                   prefers: str = Form("email"), preferred: str = Form(""), service_areas: str = Form("")):
         realtor, _, db = ctx
         check_csrf(request, csrf_token)
         if trade not in co.TRADES or not name.strip():
             raise HTTPException(status_code=400, detail="Name and trade are required.")
         db.add(Vendor(realtor_id=realtor.id, name=name.strip(), company=company.strip() or None, trade=trade,
                       email=email.strip().lower() or None, phone=e164(phone),
-                      prefers="sms" if prefers == "sms" else "email", preferred=bool(preferred)))
+                      prefers="sms" if prefers == "sms" else "email", preferred=bool(preferred),
+                      service_areas=co.parse_areas(service_areas) or None))
         db.commit()
         return RedirectResponse("/vendors?saved=1", status_code=303)
+
+    @app.post("/vendors/{vendor_id}/areas")
+    def vendor_areas(request: Request, vendor_id: str, ctx=Depends(current), csrf_token: str = Form(...),
+                     service_areas: str = Form("")):
+        realtor, _, db = ctx
+        check_csrf(request, csrf_token)
+        v = own(db, Vendor, vendor_id, realtor)
+        v.service_areas = co.parse_areas(service_areas) or None
+        log_event(db, "vendor_areas_set", f"realtor:{realtor.id}", realtor.id, None, vendor_id=v.id,
+                  areas=v.service_areas)
+        db.commit()
+        return RedirectResponse("/vendors?saved=2", status_code=303)
 
     @app.post("/vendors/{vendor_id}/preferred")
     def vendor_pref(request: Request, vendor_id: str, ctx=Depends(current), csrf_token: str = Form(...)):

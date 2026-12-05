@@ -140,7 +140,7 @@ def test_keep_adds_vendor_and_greets_the_business():
     got = finder(FakeGoogle()).suggest(s, alex.id, l, "painter")
     v = vf.keep(s, alex.id, got[2])  # Next Coat: phone only
     assert (v.trade, v.prefers, v.phone, v.company) == ("painter", "sms", "+15105550106", "Next Coat")
-    assert "4.8★ from 20 Google reviews" in v.notes
+    assert "4.8★ from 20 Google reviews" in v.notes and v.service_areas == ["Alameda"]
     (a,) = co.draft_quote_requests(s, alex, task(s, l, "paint"), TODAY)
     assert a.channel == "sms" and a.to == "+15105550106"
     assert a.body.startswith("Hi there,") and a.body.endswith("Reply STOP to opt out.")

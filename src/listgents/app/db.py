@@ -293,6 +293,7 @@ class Vendor(Base):
     prefers: Mapped[str] = mapped_column(String(8), default="email")  # email | sms
     preferred: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[str | None] = mapped_column(Text)
+    service_areas: Mapped[list | None] = mapped_column(JSON)  # cities (or ZIPs) they work in; empty = anywhere
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 

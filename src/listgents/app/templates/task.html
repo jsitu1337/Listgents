@@ -119,7 +119,7 @@
   <form method="post" action="/listings/{{ l.id }}/t/{{ t.id }}/request" style="margin-top:8px">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
     {% for vd in available %}
-    <label class="check"><input type="checkbox" name="vendor_ids" value="{{ vd.id }}" {{ 'checked' if loop.index <= 2 }}> {{ vd.company or vd.name }} <span class="muted" style="font-weight:400">· {{ vd.name }}{% if vd.preferred %} · preferred{% endif %}</span></label>
+    <label class="check"><input type="checkbox" name="vendor_ids" value="{{ vd.id }}" {{ 'checked' if loop.index <= 2 and vd.id not in away_ids }}> {{ vd.company or vd.name }} <span class="muted" style="font-weight:400">· {{ vd.name }}{% if vd.preferred %} · preferred{% endif %}{% if vd.id in away_ids %} · doesn't cover {{ place }}{% endif %}</span></label>
     {% endfor %}
     <p class="small muted">Each vendor gets their own message with just this scope. You'll review them before they go.</p>
     <button class="btn">Draft requests</button>
