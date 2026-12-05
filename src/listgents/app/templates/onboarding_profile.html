@@ -46,8 +46,11 @@
     </div>
   </aside>
   {% if realtor.terms_version != terms_version %}
-  <label class="check" style="grid-column:1/-1;margin-top:4px"><input type="checkbox" name="agree_terms" value="1" required style="width:auto">
-    I agree to the <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>. I review what Listgents sends in my name, and I'm responsible for my messages to sellers and vendors.</label>
+  <label class="agree" style="grid-column:1/-1">
+    <input type="checkbox" name="agree_terms" value="1" required>
+    <span><b>I agree to the Listgents <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</b>
+      <span class="sum">Listgents messages vendors and sellers in your name. You can review messages before they go out, and you're responsible for what's sent on your behalf.</span></span>
+  </label>
   {% endif %}
   <div class="ob-actions">
     <button class="btn">Save and continue</button>
