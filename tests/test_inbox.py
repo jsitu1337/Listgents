@@ -142,7 +142,7 @@ class ScriptedClient:
         self.messages = self
 
     def create(self, **kw):
-        name = kw["tool_choice"]["name"]
+        name = kw["tools"][0]["name"]
         prompt = kw["messages"][0]["content"]
         self.calls.append((name, prompt))
         block = NS(type="tool_use", id="t", name=name, input=self.answer(name, prompt))
