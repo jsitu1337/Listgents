@@ -12,6 +12,7 @@ from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     Float,
+    Numeric,
     JSON,
     Boolean,
     Date,
@@ -215,6 +216,27 @@ class Consent(Base):
     status: Mapped[str] = mapped_column(String(16))  # granted | revoked
     method: Mapped[str] = mapped_column(String(64))  # texted_first | keyword_start | keyword_stop | manual
     at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class ApiUsage(Base):
+    """One paid API call (Claude, Google, RentCast, a text, an email) and what it cost.
+
+    listing_id and realtor_id are plain columns, not foreign keys, so the history survives a deleted listing
+    or account: it's what average cost per listing is worked out from.
+    """
+
+    __tablename__ = "api_usage"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    realtor_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    listing_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    provider: Mapped[str] = mapped_column(String(16))  # anthropic | google | rentcast | twilio | resend | postmark
+    sku: Mapped[str] = mapped_column(String(64))  # e.g. claude-sonnet-5-5, places_text_search_enterprise, sms
+    purpose: Mapped[str | None] = mapped_column(String(48))  # what it was for, e.g. vendor_reply, context_read
+    units: Mapped[int] = mapped_column(Integer, default=1)  # requests, or text segments
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[float] = mapped_column(Numeric(10, 5), default=0)
 
 
 class Event(Base):

@@ -176,8 +176,14 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
 
     @app.get("/listings/address/place")
     def address_place(id: str = "", s: str = "", ctx=Depends(current)):
+        realtor, _, db = ctx
         try:
-            return JSONResponse({"ok": True, "place": addresses.place(id, s)})
+            place = addresses.place(id, s)
+            from listgents.app import costs
+
+            costs.record(db, "google", "place_details_essentials", realtor_id=realtor.id, purpose="address_pick")
+            db.commit()
+            return JSONResponse({"ok": True, "place": place})
         except AddressSearchUnavailable as e:
             return JSONResponse({"ok": False, "message": str(e)})
 
@@ -393,6 +399,7 @@ def mount(app: FastAPI, *, current, render, check_csrf, svc, cfg, database=None,
         return back(f"/listings/{listing.id}", done="Coordinator resumed.")
 
     finder = vf.VendorFinder(cfg)
+    finder.svc = svc  # for the founder alert when a listing reaches its API budget
     app.state.vendor_finder = finder
 
     def auto_find(db, realtor, listing) -> None:

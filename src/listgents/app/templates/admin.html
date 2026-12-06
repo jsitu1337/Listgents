@@ -23,6 +23,9 @@
  .adm table.accts td{border:0;padding:6px 4px}
  .adm table.accts td.acct-act{grid-column:1/-1;padding-top:0}
  .adm table.accts .acts{justify-content:flex-start}}
+.apistats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.apistats div{background:var(--sunk);border-radius:10px;padding:10px 12px;min-width:0}.apistats b{display:block;font:600 22px/1.2 var(--serif)}
+@media(max-width:700px){.apistats{grid-template-columns:minmax(0,1fr)}}
 </style>
 <p class="eyebrow">Admin</p>
 <h1>Agents</h1>
@@ -76,6 +79,16 @@
       {% else %}
       <p class="muted small" style="margin:0">No new requests. They arrive from the early-access form on the home page, and you get an email for each one.</p>
       {% endif %}
+    </div>
+
+    <div class="card" id="api-costs">
+      <h2 style="margin-top:0">API costs</h2>
+      <div class="apistats">
+        <div><span class="small muted">Average per listing</span><b>${{ "%.2f"|format(api.avg) }}</b><span class="tiny muted">{{ api.listings }} listing{{ '' if api.listings == 1 else 's' }} so far</span></div>
+        <div><span class="small muted">Most on one listing</span><b>${{ "%.2f"|format(api.max) }}</b><span class="tiny muted">cap ${{ "%.0f"|format(api_cap) }}{% if api.capped %} · {{ api.capped }} hit it{% endif %}</span></div>
+        <div><span class="small muted">This month, all calls</span><b>${{ "%.2f"|format(api.month) }}</b><span class="tiny muted">${{ "%.2f"|format(api.other) }} not tied to a listing</span></div>
+      </div>
+      <p class="tiny muted" style="margin:10px 0 0">Claude, Google, RentCast, texts and email, at list prices. Each call is in the <code>api_usage</code> table; per-listing totals are in the <code>listing_api_costs</code> view in Supabase.</p>
     </div>
 
     <div class="card">
