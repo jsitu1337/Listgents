@@ -305,7 +305,8 @@ def test_outbox_records_provider_failure(tmp_path):
     ob = Outbox(app.state.cfg, postmark=PostmarkClient("tok", failing))
     with app.state.db.session() as s:
         r = s.scalar(select(Realtor).where(Realtor.email == "alex@example.com"))
-        m = ob.send(s, r, Outgoing("email", "x@example.com", "hi"), purpose="reply")
+        r.email = "alex@riverahomes.co"  # example.com is a demo domain and never reaches a provider
+        m = ob.send(s, r, Outgoing("email", "x@vendor.co", "hi"), purpose="reply")
         assert m.status == "failed" and "Invalid From" in m.error and m.provider == "postmark"
 
 
@@ -345,3 +346,40 @@ def test_test_mode_banner_only_in_dev_or_when_email_is_off(tmp_path):
     live = page(**prod, resend_api_key="re_x", default_from_email="hello@listgents.com")
     assert "Test mode." not in live and "Email isn't connected" not in live  # texting/FUB off is fine
     assert "Email isn't connected" in page(**prod)
+
+
+def test_demo_accounts_and_example_addresses_are_never_sent(tmp_path):
+    from listgents.app.senders import is_demo_address
+    assert is_demo_address("alex@example.com") and is_demo_address("Pat <pat@mail.example.org>")
+    assert is_demo_address("v@shop.test") and not is_demo_address("jason@listgents.com")
+    assert not is_demo_address("+15105550100") and not is_demo_address("")
+    app, _ = make_app(tmp_path)
+    calls = []
+    ok = httpx.Client(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200, json={"MessageID": "m"})))
+    ob = Outbox(app.state.cfg, postmark=PostmarkClient("tok", ok))
+    with app.state.db.session() as s:
+        alex = s.scalar(select(Realtor).where(Realtor.email == "alex@example.com"))
+        # the demo account: nothing it does reaches a provider, to anyone, by email or text
+        m = ob.send(s, alex, Outgoing("email", "vendor@realshop.co", "hi"), purpose="quote_request")
+        assert m.status == "logged" and m.provider == "dry_run" and "Demo" in m.error
+        assert ob.send(s, alex, Outgoing("sms", "+15105550100", "hi"), purpose="alert").status == "logged"
+        # a real agent writing to an example address: logged too
+        alex.email = "alex@riverahomes.co"
+        assert ob.send(s, alex, Outgoing("email", "x@example.com", "hi"), purpose="reply").status == "logged"
+        assert ob.send(s, alex, Outgoing("email", "x@vendor.co", "hi"), purpose="reply").status == "sent"
+    assert len(calls) == 1
+    assert ob.send_system("founder@example.com", "s", "b") == "logged" and len(calls) == 1
+
+
+def test_new_agents_start_with_every_message_needing_approval(tmp_path):
+    from listgents.app import coordinator as co
+    from listgents.app.proactive import Prefs
+    app, _ = make_app(tmp_path)
+    with app.state.db.session() as s:
+        r = Realtor(name="New Agent", email="new@agentco.com")
+        s.add(r)
+        s.flush()
+        st = co.settings_for(s, r.id)
+        assert not st.auto_send_requests and not st.auto_book
+        p = Prefs.of(st)
+        assert not p.auto_followups and not p.auto_checkins

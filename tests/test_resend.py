@@ -74,37 +74,50 @@ def test_client_sends_text_with_reply_to():
                             "text": "Hello", "reply_to": "r+1@in.x"}
 
 
+REAL = "alex@riverahomes.co"  # the seeded demo agent is on example.com, which is never sent to
+
+
+def real_agent(s):
+    alex = s.scalar(select(Realtor).where(Realtor.email == "alex@example.com"))
+    alex.email = REAL
+    s.flush()
+    return alex
+
+
 def test_outbox_uses_resend_and_sends_from_verified_domain(tmp_path):
     app, c, fake = make(tmp_path)
     ob = app.state.svc.outbox
     with app.state.db.session() as s:
-        alex = s.scalar(select(Realtor).where(Realtor.email == "alex@example.com"))
+        alex = real_agent(s)
         row = ob.send(s, alex, Outgoing("email", "v@x.com", "hi", "s", from_="alex@gmail.com"), purpose="quote_request")
         assert row.provider == "resend" and row.status == "sent" and row.provider_id == "em_1"
         assert fake.sent[-1]["from"] == "Alex Rivera via Listgents <hello@listgents.com>"
-        assert fake.sent[-1]["reply_to"] == "alex@example.com"
+        assert fake.sent[-1]["reply_to"] == REAL
         ob.send(s, alex, Outgoing("email", "v@x.com", "hi", "s", from_="Alex <alex@listgents.com>"), purpose="x")
         assert fake.sent[-1]["from"] == "Alex <alex@listgents.com>"
         # the usual case: no sending address set, so the bare default gets the agent's name
         ob.send(s, alex, Outgoing("email", "v@x.com", "hi", "s"), purpose="quote_request")
         assert fake.sent[-1]["from"] == "Alex Rivera via Listgents <hello@listgents.com>"
         # mail to the agent themself is from Listgents
-        ob.send(s, alex, Outgoing("email", "alex@example.com", "hi", "s"), purpose="alert")
+        ob.send(s, alex, Outgoing("email", REAL, "hi", "s"), purpose="alert")
         assert fake.sent[-1]["from"] == "Listgents <hello@listgents.com>"
 
 
 def test_send_failure_is_recorded_not_raised(tmp_path):
     app, c, fake = make(tmp_path, default_from_email="hello@unverified.example")
     with app.state.db.session() as s:
-        alex = s.scalar(select(Realtor).where(Realtor.email == "alex@example.com"))
+        alex = real_agent(s)
         row = app.state.svc.outbox.send(s, alex, Outgoing("email", "v@x.com", "hi", "s"), purpose="x")
     assert row.status == "failed" and "403" in row.error and "not verified" in row.error
 
 
 def test_password_reset_goes_out_through_resend(tmp_path):
     app, c, fake = make(tmp_path)
-    c.post("/forgot", data={"email": "alex@example.com"})
-    assert fake.sent and fake.sent[-1]["to"] == ["alex@example.com"] and "/set-password?token=" in fake.sent[-1]["text"]
+    with app.state.db.session() as s:
+        real_agent(s)
+        s.commit()
+    c.post("/forgot", data={"email": REAL})
+    assert fake.sent and fake.sent[-1]["to"] == [REAL] and "/set-password?token=" in fake.sent[-1]["text"]
     assert fake.sent[-1]["from"] == "Listgents <hello@listgents.com>"
 
 
