@@ -322,13 +322,20 @@ def test_refund_window_and_decline(tmp_path):
     c.get("/billing/done?session_id=cs_one")
     lid = new_listing(c, "2 Paid St").headers["location"].split("/")[2].split("?")[0]
     with app.state.db.session() as s:
-        s.get(CoordListing, lid).created_at = now() - timedelta(days=8)  # past the 7 days
+        cr = s.scalar(select(ListingCredit).where(ListingCredit.realtor_id == rid))
+        cid = cr.paid_at, cr.id
+        cr.paid_at = now() - timedelta(days=7, minutes=1)  # 7 days after paying: the offer is gone
         s.commit()
-        cid = s.scalar(select(ListingCredit).where(ListingCredit.realtor_id == rid)).id
-    assert "Request a refund" not in c.get("/account/billing").text
+    page = c.get("/account/billing").text
+    assert "Request a refund" not in page and f"/account/billing/{cid[1]}/refund" not in page
+    r = c.post(f"/account/billing/{cid[1]}/refund", data={"csrf_token": tok(c, "/account")})
     with app.state.db.session() as s:
-        s.get(CoordListing, lid).created_at = now() - timedelta(days=2)
+        assert s.get(ListingCredit, cid[1]).refund_status is None  # a direct POST is refused too
+        s.get(ListingCredit, cid[1]).paid_at = now() - timedelta(days=6, hours=23)
+        s.get(CoordListing, lid).created_at = now() - timedelta(days=1)
         s.commit()
+    assert "Request a refund" in c.get("/account/billing").text
+    cid = cid[1]
     c.post(f"/account/billing/{cid}/refund", data={"csrf_token": tok(c, "/account")})
     with app.state.db.session() as s:
         boss = Realtor(name="Jason Situ", email="jason@listgents.com", onboarded_at=now())
@@ -484,3 +491,18 @@ def test_add_card_in_our_own_form(tmp_path):
         r = c.post("/account/billing/cards/setup/done", data={"csrf_token": t, "setup_intent": sid})
         assert r.status_code == 400 and not r.json()["ok"]
     assert c.post("/account/billing/cards/setup", data={"csrf_token": "bad"}).status_code in (400, 403)
+
+
+def test_unused_credit_is_refundable_for_7_days_after_paying(tmp_path):
+    from listgents.app import billing as bl
+
+    app, c, fake, rid = setup(tmp_path)
+    new_listing(c, "1 First St")
+    fake.paid("cs_two", rid, pi="pi_9")
+    c.get("/billing/done?session_id=cs_two")  # paid, not used for a listing yet
+    with app.state.db.session() as s:
+        cr = s.scalar(select(ListingCredit).where(ListingCredit.realtor_id == rid))
+        assert cr.listing_id is None and bl.refund_deadline(s, cr) == cr.paid_at + timedelta(days=7)
+        assert bl.can_request_refund(s, cr)
+        cr.paid_at = now() - timedelta(days=8)
+        assert not bl.can_request_refund(s, cr)

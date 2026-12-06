@@ -380,18 +380,16 @@ def history(db: Session, realtor_id: str) -> list[ListingCredit]:
 
 # --- refunds ------------------------------------------------------------------------------------------
 
-REFUND_DAYS_USED = 7  # after creating the paid listing
-REFUND_DAYS_UNUSED = 30  # after paying, for a credit not used yet
+REFUND_DAYS = 7  # from the purchase, whether or not the listing has been built
+REFUND_DAYS_USED = REFUND_DAYS  # older name, still used by the listing form's wording
 
 
 def refund_deadline(db: Session, c: ListingCredit):
-    """When this payment stops being refundable, or None if it never was (refunded, unpaid)."""
+    """When this payment stops being refundable (7 days after paying), or None if it never was (refunded,
+    unpaid, not a card payment). Past it, the Billing tab no longer offers a refund."""
     if c.source != "stripe" or c.status != "paid" or not c.payment_intent:
         return None
-    if c.listing_id:
-        listing = db.get(CoordListing, c.listing_id)
-        return listing.created_at + timedelta(days=REFUND_DAYS_USED) if listing else None
-    return (c.paid_at or c.created_at) + timedelta(days=REFUND_DAYS_UNUSED)
+    return (c.paid_at or c.created_at) + timedelta(days=REFUND_DAYS)
 
 
 def can_request_refund(db: Session, c: ListingCredit) -> bool:
