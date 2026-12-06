@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vendors page preview · Listgents</title>
+<meta name="theme-color" content="#1f5a43">
+<meta name="robots" content="noindex, nofollow">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f5f3ee,#121614);--card:light-dark(#fffefb,#1a201d);--ink:light-dark(#17201c,#e9ece8);
+  --soft:light-dark(#5f6a64,#a2ada6);--line:light-dark(#e3dfd5,#2c3530);--sunk:light-dark(#efece5,#161b18);
+  --accent:light-dark(#1f5a43,#7fcba8);--accentbg:light-dark(#e3efe8,#173327);--onaccent:light-dark(#fff,#0d1a14);
+  --warn:light-dark(#8f5200,#f0b45e);--warnbg:light-dark(#fbefd9,#3a2a12);
+  --late:light-dark(#a3261c,#ff8f84);--latebg:light-dark(#fbe5e1,#3d1a17);
+  --pink:var(--late);--pinkbg:var(--latebg);--ok:var(--accent);--okbg:var(--accentbg);
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+header.top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 22px;padding:10px max(3vw,14px);background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{font:600 22px/1 var(--serif);text-decoration:none;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+.brand i{width:10px;height:10px;border-radius:3px;background:var(--accent);display:inline-block;transform:rotate(45deg)}
+nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav a{flex:none;text-decoration:none;padding:7px 12px;border-radius:9px;font-size:14.5px;min-height:38px;display:inline-flex;align-items:center;gap:6px;color:var(--soft)}
+nav a:hover{color:var(--ink);background:var(--sunk)}
+nav a.on{color:var(--ink);background:var(--sunk);font-weight:600}
+.count{font-size:12px;font-weight:700;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--accent);color:var(--onaccent);display:inline-flex;align-items:center;justify-content:center}
+.who{font-size:14px;color:var(--soft);display:flex;gap:10px;align-items:center}
+main{max-width:1100px;margin:0 auto;padding:22px max(3vw,14px) 70px}
+main.narrow{max-width:860px}
+.eyebrow{font-size:12.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:0 0 4px}
+h1{font:600 32px/1.12 var(--serif);letter-spacing:-.015em;margin:2px 0 14px}
+h2{font:600 20px/1.2 var(--serif);margin:28px 0 10px}
+h3{font-size:16px;margin:0 0 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:0 0 12px}
+.dummy{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:9px 14px;font-size:14px;margin-bottom:16px}
+.dummy b{color:inherit}
+.muted{color:var(--soft)}.small{font-size:13.5px}.tiny{font-size:12.5px}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:var(--sunk);font-size:12.5px;font-weight:600;white-space:nowrap;border:1px solid var(--line)}
+.pill.hot,.pill.late{background:var(--latebg);color:var(--late);border-color:transparent}
+.pill.ok{background:var(--accentbg);color:var(--accent);border-color:transparent}
+.pill.warn{background:var(--warnbg);color:var(--warn);border-color:transparent}
+.flag{display:block;background:var(--latebg);border-radius:8px;padding:8px 12px;margin:6px 0;font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:9px 16px;border-radius:11px;border:1.5px solid var(--accent);background:var(--accent);color:var(--onaccent);font:600 15px system-ui,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--ink)}
+.btn.small{min-height:34px;padding:5px 12px;font-size:13.5px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.link{background:none;border:0;color:var(--soft);padding:5px 6px;min-height:0;font-weight:500;text-decoration:underline}
+.btn:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+label{display:block;font-size:13.5px;font-weight:600;margin:12px 0 4px}
+input,textarea,select{width:100%;font:15px system-ui,sans-serif;padding:9px 11px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=checkbox]{width:auto;accent-color:var(--accent)}
+textarea{min-height:150px;resize:vertical;line-height:1.5}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.spread{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.tabs a{text-decoration:none;padding:6px 12px;border-radius:999px;border:1px solid var(--line);font-size:14px;background:var(--card)}
+.tabs a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.item{display:block;text-decoration:none}
+.item:hover{border-color:var(--soft)}
+.item .top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
+.item .name{font-weight:700;font-size:17px}
+.msg{white-space:pre-wrap;background:var(--sunk);border-radius:10px;padding:12px 14px;font-size:14.5px;overflow-wrap:anywhere}
+dl.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0;font-size:14.5px}
+dl.kv dt{color:var(--soft)}dl.kv dd{margin:0;overflow-wrap:anywhere}
+ul{padding-left:20px;margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--soft);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em}
+.scroll{overflow-x:auto}
+.notice{background:var(--accentbg);color:var(--accent);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14.5px}
+.err{background:var(--latebg);color:var(--late);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14.5px}
+.who form{display:inline}
+.me{position:relative}.me summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;padding:5px 10px 5px 5px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.me summary::-webkit-details-marker{display:none}.me summary:hover,.me[open] summary{border-color:var(--soft)}
+.me .avatar{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:600;font-size:13px}
+.me .caret{font-size:11px;color:var(--soft)}
+.me .menu{position:absolute;right:0;top:calc(100% + 8px);min-width:240px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.12);padding:6px;z-index:50}
+.me .menu-head{padding:10px 12px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;display:flex;flex-direction:column;gap:2px}.me .menu-head span{font-size:13px;color:var(--soft)}
+.me .menu a,.me .menu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:9px;color:var(--ink);text-decoration:none;font:inherit;font-size:14px;background:none;border:0;cursor:pointer}
+.me .menu a:hover,.me .menu button:hover,.me .menu a.on{background:var(--sunk)}
+.me .menu form{display:block;border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+@media(max-width:700px){.me .me-name{display:none}}
+footer.site{text-align:center;font-size:13px;color:var(--soft);padding:0 0 28px}footer.site a{color:var(--soft)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 16px}
+.crumbs{font-size:13.5px;color:var(--soft);margin-bottom:6px}.crumbs a{text-decoration:none}.crumbs a:hover{text-decoration:underline}
+.bar{height:6px;border-radius:99px;background:var(--sunk);overflow:hidden}.bar>i{display:block;height:100%;background:var(--accent);border-radius:99px}
+@media(max-width:700px){header.top{grid-template-columns:auto auto}header.top nav{grid-column:1/-1;grid-row:2}.who{justify-self:end}.grid2{grid-template-columns:minmax(0,1fr)}h1{font-size:26px}}
+/* listings */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-decoration:none;display:flex;flex-direction:column;gap:2px}
+.stat span{font-size:13px;color:var(--soft)}.stat b{font:600 28px/1.1 var(--serif)}
+.stat.bad b{color:var(--late)}.stat.hl{border-color:var(--accent)}.stat.hl b{color:var(--accent)}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.lcard{padding:0;overflow:hidden;margin:0;display:flex;flex-direction:column}
+.band{padding:7px 16px;font-size:13px;font-weight:600;background:var(--sunk);color:var(--soft)}
+.band.late{background:var(--latebg);color:var(--late)}.band.warn{background:var(--warnbg);color:var(--warn)}.band.ok{background:var(--accentbg);color:var(--accent)}
+.lbody{padding:14px 16px 14px}.addr{font:600 20px/1.2 var(--serif)}
+.next{display:flex;gap:6px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+/* listing status strip */
+.status{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:14px;margin:18px 0 12px;overflow:hidden}
+.status>div{padding:12px 16px;border-right:1px solid var(--line);display:flex;flex-direction:column}
+.status>div:last-child{border-right:0}
+.status span{font-size:12.5px;color:var(--soft)}.status b{font:600 19px/1.3 var(--serif)}
+.status.late .reserve{background:var(--latebg)}.status.late .reserve b{color:var(--late)}
+.status.tight .reserve{background:var(--warnbg)}.status.tight .reserve b{color:var(--warn)}
+.status.on_track .reserve{background:var(--accentbg)}.status.on_track .reserve b{color:var(--accent)}
+.qstrip{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}.qstrip .card{margin:0}
+/* gantt */
+.gantt{--lw:270px;position:relative;padding:10px 0 12px}
+.g-head,.g-row,.g-overlay{display:grid;grid-template-columns:var(--lw) minmax(0,1fr);align-items:center}
+.g-head{height:26px;border-bottom:1px solid var(--line)}
+.g-track{position:relative;height:100%;margin-right:18px}
+.g-head .g-track{height:26px}
+.tick{position:absolute;top:4px;font-size:11.5px;color:var(--soft);transform:translateX(-50%);white-space:nowrap}
+.g-row{text-decoration:none;min-height:42px;border-bottom:1px solid var(--line)}
+.g-row:last-of-type{border-bottom:0}
+.g-row:hover{background:var(--sunk)}
+.g-row .g-track{height:42px}
+.g-label{padding:4px 14px 4px 18px;display:grid;grid-template-columns:12px minmax(0,1fr);column-gap:8px;align-items:center}
+.g-title{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-sub{grid-column:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;grid-row:span 2;background:var(--line)}
+.dot.done{background:var(--soft)}.dot.booked{background:var(--accent)}.dot.quoted{background:var(--warn)}
+.dot.requested{background:transparent;border:2px dashed var(--warn)}.dot.todo{background:transparent;border:2px solid var(--line)}
+.gl{position:absolute;top:0;bottom:0;width:1px;background:var(--line);opacity:.6}
+.g-bar{position:absolute;top:11px;height:20px;border-radius:6px;background:var(--sunk);border:1.5px solid var(--line);min-width:10px}
+.g-bar.done{background:var(--soft);border-color:var(--soft);opacity:.45}
+.g-bar.booked{background:var(--accent);border-color:var(--accent)}
+.g-bar.quoted{background:var(--warnbg);border-color:var(--warn)}
+.g-bar.requested{background:var(--warnbg);border:1.5px dashed var(--warn)}
+.g-bar.team:not(.done){background:repeating-linear-gradient(135deg,var(--sunk) 0 5px,var(--card) 5px 10px);border-color:var(--soft)}
+.g-bar.conflict{box-shadow:0 0 0 2px var(--late)}
+.g-overlay{position:absolute;inset:10px 0 34px 0;pointer-events:none}
+.g-overlay .g-track{height:100%}
+.today,.target{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--ink)}
+.target{border-left:2px dashed var(--late)}
+.today em,.target em{position:absolute;bottom:-18px;left:4px;font:600 11px system-ui;font-style:normal;white-space:nowrap;background:var(--card);padding:0 3px}
+.target em{color:var(--late)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;padding:22px 18px 0}.legend span{display:inline-flex;align-items:center;gap:6px}
+/* quotes */
+.quotes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}.quotes .card{margin:0}
+.price{font:600 30px/1.1 var(--serif);margin:10px 0 10px}
+label.check{display:flex;gap:8px;align-items:center;font-weight:600;margin:8px 0}
+.paused-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--warnbg);color:var(--warn);border-radius:12px;padding:12px 16px;margin:0 0 14px;font-size:14.5px}
+.paused-bar>div{flex:1 1 360px}.paused-bar b{font-weight:700}
+.gaps{border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}.gaps h3{margin-bottom:2px}
+.gap-list{display:flex;flex-wrap:wrap;gap:6px}
+.found{border-top:1px solid var(--line);padding:10px 0 4px}.found:first-of-type{border-top:0}
+.found-head{margin-bottom:4px}.found-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0 8px 10px;flex-wrap:wrap}
+.found-info{min-width:0;flex:1 1 240px}.found-act{gap:6px;flex:none}
+.found-away{margin:2px 0 4px 10px}
+details.areas{margin-top:2px}details.areas>summary{cursor:pointer;list-style:none;color:var(--soft)}details.areas>summary::-webkit-details-marker{display:none}
+.areas-form{gap:6px;margin-top:6px;flex-wrap:nowrap}.areas-form input{flex:1;min-width:0}
+.about{margin-top:16px}.about-sum{margin:8px 0 0;line-height:1.5}
+.ideas{margin-top:10px;border-top:1px solid var(--line)}
+.idea{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:6px 16px;padding:12px 0;border-bottom:1px solid var(--line)}
+.idea:last-child{border-bottom:0}.idea.watch{grid-template-columns:minmax(0,1fr) auto}
+.idea-form textarea{width:100%;font-size:14px;min-height:0;height:auto;resize:vertical}.idea-act{gap:6px;margin-top:6px;justify-content:flex-end}
+.idea.watch .idea-act{margin-top:0}
+.about-edit{margin-top:10px}.about-edit>summary{cursor:pointer;color:var(--soft)}
+.about-edit textarea{width:100%;margin-top:8px}.about-up{gap:10px;margin:8px 0 10px;flex-wrap:wrap}
+@media(max-width:700px){.idea{grid-template-columns:minmax(0,1fr)}.idea-act{justify-content:flex-start}}
+.finish{margin-top:28px}.finish-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:6px 0}
+.finish-row+.finish-row{border-top:1px solid var(--line);padding-top:14px;margin-top:8px}.finish-row form{flex:none}
+.btn.danger{color:#a3362a;border-color:#e6c4bf}
+.lhead-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none}
+.lhead-stage{gap:8px;flex-wrap:nowrap}.lhead-stage select{width:auto}
+@media(max-width:600px){.lhead-side{align-items:flex-start;width:100%}}
+.agree{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;margin:16px 0 0;cursor:pointer;font-weight:400;font-size:15px;transition:border-color .15s,background .15s}
+.agree:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.agree input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent);cursor:pointer}
+.agree b{font-weight:600}.agree a{color:var(--accent);font-weight:600;text-underline-offset:2px}
+.agree .sum{display:block;margin-top:4px;font-size:13.5px;color:var(--soft);line-height:1.45}
+.agree:has(input:checked){border-color:var(--accent);background:var(--accentbg)}
+.agree:has(input:focus-visible){outline:3px solid var(--accent);outline-offset:2px}
+/* drafted actions */
+details.action{border-bottom:1px solid var(--line)}details.action:last-child{border-bottom:0}
+details.action>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 18px}
+details.action>summary::-webkit-details-marker{display:none}
+details.action>summary:hover{background:var(--sunk)}
+details.action .why{font-weight:600;font-size:14.5px}
+details.action form{padding:0 18px 16px}
+details.action[open]>summary{background:var(--sunk)}
+details.card>summary{cursor:pointer}
+/* vendors */
+.vgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.vrow{display:grid;grid-template-columns:34px minmax(0,1.3fr) minmax(0,1.2fr) 90px;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.vrow:last-child{border-bottom:0}
+.star{background:none;border:0;font-size:20px;color:var(--line);cursor:pointer;padding:2px}.star.on{color:var(--warn)}
+.sticky{position:sticky;top:80px;margin-top:20px}
+@media(max-width:860px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.status{grid-template-columns:repeat(2,minmax(0,1fr))}.status>div{border-bottom:1px solid var(--line)}.vgrid{grid-template-columns:minmax(0,1fr)}.gantt{--lw:170px}.vrow{grid-template-columns:34px minmax(0,1fr) 80px}.vcontact{display:none}details.action>summary{grid-template-columns:auto minmax(0,1fr)}details.action .to{grid-column:1/-1}}
+/* checklist */
+.cl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}.cl-grid .card{margin:0}
+.cl-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.cl-row:first-of-type{border-top:0}
+.cl-meta{text-align:right}.cl-note{grid-column:1/-1;font-size:13.5px;padding:6px 9px;margin-left:26px;width:calc(100% - 26px)}
+/* rules */
+.rule{padding:18px 20px}
+.switch{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:start;cursor:pointer;margin:0;font-weight:400}
+.switch>span:last-child{display:flex;flex-direction:column;gap:2px;font-size:15px}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.knob{width:44px;height:26px;border-radius:99px;background:var(--line);position:relative;transition:.15s;margin-top:2px}
+.knob::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--card);box-shadow:0 1px 2px #0003;transition:.15s}
+.switch input:checked+.knob{background:var(--accent)}.switch input:checked+.knob::after{left:21px}
+.switch input:focus-visible+.knob{outline:3px solid var(--accent);outline-offset:2px}
+.rule-sub{margin:10px 0 0 58px;padding-top:6px;border-top:1px dashed var(--line)}
+.money{display:flex;align-items:center;gap:6px;max-width:180px}.money span{font:600 20px var(--serif)}.money input{font:600 18px system-ui}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+details.rulebar{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:12px 0 0}
+details.rulebar>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:center;padding:10px 16px}
+details.rulebar>summary::-webkit-details-marker{display:none}
+/* costs */
+.status.cost>div:first-child{background:var(--accentbg)}.status.cost>div:first-child b{color:var(--accent)}
+table.costs td,table.costs th{padding:10px 8px}.num{text-align:right;white-space:nowrap}
+table.costs tfoot th{color:var(--ink);font-size:14px;text-transform:none;letter-spacing:0;border-bottom:0}
+table.costs tfoot th.num{font:600 18px var(--serif)}
+.costmini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.costmini span{display:block;font-size:12.5px;color:var(--soft)}.costmini b{font:600 19px var(--serif)}
+@media(max-width:700px){.cl-grid{grid-template-columns:minmax(0,1fr)}.costmini{grid-template-columns:repeat(2,minmax(0,1fr))}.rule-sub{margin-left:0}}
+/* vendor replies */
+.reply{border-color:var(--warn)}
+.rgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.2fr) 70px auto;gap:8px;align-items:end}
+.rgrid label{margin:0 0 3px}
+.thread{display:flex;flex-direction:column;gap:12px;max-height:620px;overflow:auto}
+.tmsg{max-width:78%}.tmsg.out{align-self:flex-end}.tmsg.in{align-self:flex-start}
+.bubble{white-space:pre-wrap;padding:10px 13px;border-radius:14px;font-size:14px;overflow-wrap:anywhere}
+.tmsg.out .bubble{background:var(--accentbg)}.tmsg.in .bubble{background:var(--sunk)}
+.tmsg.out .tiny{text-align:right}
+@media(max-width:700px){.rgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tmsg{max-width:95%}}
+/* onboarding */
+.stepper{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 18px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;width:fit-content;max-width:100%}
+.stepper a{display:flex;align-items:center;gap:8px;text-decoration:none;padding:7px 12px;border-radius:9px;font-size:14px;color:var(--soft)}
+.stepper a .num{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:var(--sunk);color:var(--soft)}
+.stepper a.on{background:var(--sunk);color:var(--ink);font-weight:600}.stepper a.on .num{background:var(--accent);color:var(--onaccent)}
+.stepper a.past .num{background:var(--accentbg);color:var(--accent)}
+.ob-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
+.ob-grid aside .card:first-child{margin-top:0}
+.ob-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.preview .msg{font-size:13.5px;max-height:none}
+.vt{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--soft);padding:12px 16px 4px}
+.vrow2{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 14px;border-bottom:1px solid var(--line)}
+.vrow2:last-child{border-bottom:0}
+.tc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:6px 18px}
+.tc-row{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:8px;align-items:center;padding:4px 0;border-bottom:1px dashed var(--line)}
+.small-money{max-width:110px}.small-money span{font:600 15px var(--serif)}.small-money input{font:14px system-ui;padding:6px 8px}
+details.tradecaps{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}details.tradecaps>summary{cursor:pointer}
+.sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sum .card{margin:0}.sum h3{margin:0}
+@media(max-width:860px){.ob-grid,.sum{grid-template-columns:minmax(0,1fr)}}
+/* heads-ups */
+.head{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:10px;align-items:start;padding:11px 16px;border-bottom:1px solid var(--line)}
+.head:last-child{border-bottom:0}
+.hk{font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;text-align:center;background:var(--warnbg);color:var(--warn)}
+.head.late .hk{background:var(--latebg);color:var(--late)}
+.ht{font-size:14.5px}.ht a{margin-left:6px}
+/* phone pages */
+main.m{padding-top:14px}
+.m-h{font-size:24px}
+.m-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.m-stack{display:flex;flex-direction:column;gap:10px}.m-stack .btn{width:100%;min-height:48px}
+.m-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:13px 16px;border-bottom:1px solid var(--line);text-decoration:none;font-size:14.5px}
+.m-item:last-child{border-bottom:0}.m-item:hover{background:var(--sunk)}.chev{color:var(--soft);font-size:20px}
+.cancelbox summary{cursor:pointer}
+
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" aria-label="Listgents home"><i></i>Listgents</a>
+  
+  <nav>
+    
+    <a href="/listings" class="">Listings</a>
+    <a href="/actions" class="">Needs you <span class="count">15</span></a>
+    <a href="/vendors" class="on">Vendors</a>
+    <a href="/rules" class="">Rules</a>
+    <a href="/inbox" class="">Leads</a>
+    <a href="/briefing" class="">Briefing</a>
+    <a href="/dev" class="">Dev</a>
+  </nav>
+  <details class="who me">
+    <summary aria-label="Account menu"><span class="avatar">A</span><span class="me-name">Alex Rivera</span><span class="caret">▾</span></summary>
+    <div class="menu" role="menu">
+      <div class="menu-head"><b>Alex Rivera</b><span>alex@example.com</span></div>
+      <a role="menuitem" href="/account" class="">Profile</a>
+      <a role="menuitem" href="/account/notifications" class="">Notifications</a>
+      <a role="menuitem" href="/settings" class="">Connections</a>
+      <a role="menuitem" href="/account/billing" class="">Plan and billing</a>
+      <a role="menuitem" href="/account/legal" class="">Legal and your data</a>
+      
+      <form method="post" action="/logout"><button role="menuitem" type="submit">Sign out</button></form>
+    </div>
+  </details>
+  <script>
+  document.addEventListener('click', e => { document.querySelectorAll('details.me[open]').forEach(d => { if (!d.contains(e.target)) d.open = false }) });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('details.me[open]').forEach(d => { d.open = false; d.querySelector('summary').focus() }) });
+  </script>
+  
+</header>
+<main class="">
+
+
+
+
+
+
+
+
+
+<div class="spread vhead">
+  <div>
+    <p class="eyebrow">Your bench</p>
+    <h1 style="margin-bottom:4px">Vendors</h1>
+    <p class="muted" style="margin:0">Preferred vendors are asked first. Each one hears from you the way they prefer, and only for listings in the cities they cover.</p>
+  </div>
+  <a class="btn ghost small" href="/onboarding/vendors">Paste a list or upload a spreadsheet</a>
+</div>
+
+
+
+
+
+
+<section class="card trade" id="trade-inspector">
+  <div class="spread thead"><h2>Home inspectors <span class="tcount">1</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/f2ce5e93ceb24a699aa9731232750e24/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Tran Home Inspections</b><div class="small muted">Kim Tran · prefers email · 1 job</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">kim@tran.example.com<br>(510) 555-2113</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-f2ce5e93ceb24a699aa9731232750e24" onclick="const f=document.getElementById('edit-f2ce5e93ceb24a699aa9731232750e24');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/f2ce5e93ceb24a699aa9731232750e24/remove" onsubmit="return confirm('Remove Tran Home Inspections? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Tran Home Inspections">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/f2ce5e93ceb24a699aa9731232750e24/edit" class="vedit" id="edit-f2ce5e93ceb24a699aa9731232750e24" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-f2ce5e93ceb24a699aa9731232750e24">Contact name</label><input id="en-f2ce5e93ceb24a699aa9731232750e24" name="name" required value="Kim Tran"></div>
+      <div><label for="ec-f2ce5e93ceb24a699aa9731232750e24">Company</label><input id="ec-f2ce5e93ceb24a699aa9731232750e24" name="company" value="Tran Home Inspections"></div>
+      <div><label for="ee-f2ce5e93ceb24a699aa9731232750e24">Email</label><input id="ee-f2ce5e93ceb24a699aa9731232750e24" name="email" type="email" value="kim@tran.example.com"></div>
+      <div><label for="ep-f2ce5e93ceb24a699aa9731232750e24">Mobile</label><input id="ep-f2ce5e93ceb24a699aa9731232750e24" name="phone" type="tel" value="(510) 555-2113"></div>
+      <div><label for="er-f2ce5e93ceb24a699aa9731232750e24">Reach them by</label><select id="er-f2ce5e93ceb24a699aa9731232750e24" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-f2ce5e93ceb24a699aa9731232750e24">Trade</label><select id="et-f2ce5e93ceb24a699aa9731232750e24" name="trade"><option value="inspector" selected>Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-f2ce5e93ceb24a699aa9731232750e24">Cities served</label><input id="ea-f2ce5e93ceb24a699aa9731232750e24" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add home inspector</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="inspector">
+    <div class="g2">
+      <div><label for="n-inspector">Contact name</label><input id="n-inspector" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-inspector">Company</label><input id="c-inspector" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-inspector">Email</label><input id="e-inspector" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-inspector">Mobile</label><input id="p-inspector" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-inspector">Reach them by</label><select id="r-inspector" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-inspector">Cities served</label><input id="a-inspector" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add home inspector</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-pest_inspector">
+  <div class="spread thead"><h2>Pest inspectors <span class="tcount">1</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/01e23f0dbf154d29b1e37cc81297a536/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Bayside Termite</b><div class="small muted">Hector Vega · prefers email · 2 jobs</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">hector@bayside.example.com<br>(510) 555-2114</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-01e23f0dbf154d29b1e37cc81297a536" onclick="const f=document.getElementById('edit-01e23f0dbf154d29b1e37cc81297a536');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/01e23f0dbf154d29b1e37cc81297a536/remove" onsubmit="return confirm('Remove Bayside Termite? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Bayside Termite">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/01e23f0dbf154d29b1e37cc81297a536/edit" class="vedit" id="edit-01e23f0dbf154d29b1e37cc81297a536" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-01e23f0dbf154d29b1e37cc81297a536">Contact name</label><input id="en-01e23f0dbf154d29b1e37cc81297a536" name="name" required value="Hector Vega"></div>
+      <div><label for="ec-01e23f0dbf154d29b1e37cc81297a536">Company</label><input id="ec-01e23f0dbf154d29b1e37cc81297a536" name="company" value="Bayside Termite"></div>
+      <div><label for="ee-01e23f0dbf154d29b1e37cc81297a536">Email</label><input id="ee-01e23f0dbf154d29b1e37cc81297a536" name="email" type="email" value="hector@bayside.example.com"></div>
+      <div><label for="ep-01e23f0dbf154d29b1e37cc81297a536">Mobile</label><input id="ep-01e23f0dbf154d29b1e37cc81297a536" name="phone" type="tel" value="(510) 555-2114"></div>
+      <div><label for="er-01e23f0dbf154d29b1e37cc81297a536">Reach them by</label><select id="er-01e23f0dbf154d29b1e37cc81297a536" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-01e23f0dbf154d29b1e37cc81297a536">Trade</label><select id="et-01e23f0dbf154d29b1e37cc81297a536" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" selected>Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-01e23f0dbf154d29b1e37cc81297a536">Cities served</label><input id="ea-01e23f0dbf154d29b1e37cc81297a536" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add pest inspector</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="pest_inspector">
+    <div class="g2">
+      <div><label for="n-pest_inspector">Contact name</label><input id="n-pest_inspector" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-pest_inspector">Company</label><input id="c-pest_inspector" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-pest_inspector">Email</label><input id="e-pest_inspector" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-pest_inspector">Mobile</label><input id="p-pest_inspector" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-pest_inspector">Reach them by</label><select id="r-pest_inspector" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-pest_inspector">Cities served</label><input id="a-pest_inspector" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add pest inspector</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-roofer">
+  <div class="spread thead"><h2>Roofers <span class="tcount">1</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/5f732a42ffd9474c8d6e6d7fc9e3826f/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Summit Roofing</b><div class="small muted">Grant Ellis · prefers email</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">grant@summit.example.com<br>(510) 555-2117</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-5f732a42ffd9474c8d6e6d7fc9e3826f" onclick="const f=document.getElementById('edit-5f732a42ffd9474c8d6e6d7fc9e3826f');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/5f732a42ffd9474c8d6e6d7fc9e3826f/remove" onsubmit="return confirm('Remove Summit Roofing? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Summit Roofing">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/5f732a42ffd9474c8d6e6d7fc9e3826f/edit" class="vedit" id="edit-5f732a42ffd9474c8d6e6d7fc9e3826f" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-5f732a42ffd9474c8d6e6d7fc9e3826f">Contact name</label><input id="en-5f732a42ffd9474c8d6e6d7fc9e3826f" name="name" required value="Grant Ellis"></div>
+      <div><label for="ec-5f732a42ffd9474c8d6e6d7fc9e3826f">Company</label><input id="ec-5f732a42ffd9474c8d6e6d7fc9e3826f" name="company" value="Summit Roofing"></div>
+      <div><label for="ee-5f732a42ffd9474c8d6e6d7fc9e3826f">Email</label><input id="ee-5f732a42ffd9474c8d6e6d7fc9e3826f" name="email" type="email" value="grant@summit.example.com"></div>
+      <div><label for="ep-5f732a42ffd9474c8d6e6d7fc9e3826f">Mobile</label><input id="ep-5f732a42ffd9474c8d6e6d7fc9e3826f" name="phone" type="tel" value="(510) 555-2117"></div>
+      <div><label for="er-5f732a42ffd9474c8d6e6d7fc9e3826f">Reach them by</label><select id="er-5f732a42ffd9474c8d6e6d7fc9e3826f" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-5f732a42ffd9474c8d6e6d7fc9e3826f">Trade</label><select id="et-5f732a42ffd9474c8d6e6d7fc9e3826f" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" selected>Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-5f732a42ffd9474c8d6e6d7fc9e3826f">Cities served</label><input id="ea-5f732a42ffd9474c8d6e6d7fc9e3826f" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add roofer</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="roofer">
+    <div class="g2">
+      <div><label for="n-roofer">Contact name</label><input id="n-roofer" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-roofer">Company</label><input id="c-roofer" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-roofer">Email</label><input id="e-roofer" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-roofer">Mobile</label><input id="p-roofer" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-roofer">Reach them by</label><select id="r-roofer" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-roofer">Cities served</label><input id="a-roofer" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add roofer</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-plumber">
+  <div class="spread thead"><h2>Plumbers <span class="tcount">1</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/97fcf641579f47a7860392474ba82aa0/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Shoreline Plumbing</b><div class="small muted">Nina Cole · prefers texts</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">nina@shoreline.example.com<br>(510) 555-2115</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-97fcf641579f47a7860392474ba82aa0" onclick="const f=document.getElementById('edit-97fcf641579f47a7860392474ba82aa0');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/97fcf641579f47a7860392474ba82aa0/remove" onsubmit="return confirm('Remove Shoreline Plumbing? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Shoreline Plumbing">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/97fcf641579f47a7860392474ba82aa0/edit" class="vedit" id="edit-97fcf641579f47a7860392474ba82aa0" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-97fcf641579f47a7860392474ba82aa0">Contact name</label><input id="en-97fcf641579f47a7860392474ba82aa0" name="name" required value="Nina Cole"></div>
+      <div><label for="ec-97fcf641579f47a7860392474ba82aa0">Company</label><input id="ec-97fcf641579f47a7860392474ba82aa0" name="company" value="Shoreline Plumbing"></div>
+      <div><label for="ee-97fcf641579f47a7860392474ba82aa0">Email</label><input id="ee-97fcf641579f47a7860392474ba82aa0" name="email" type="email" value="nina@shoreline.example.com"></div>
+      <div><label for="ep-97fcf641579f47a7860392474ba82aa0">Mobile</label><input id="ep-97fcf641579f47a7860392474ba82aa0" name="phone" type="tel" value="(510) 555-2115"></div>
+      <div><label for="er-97fcf641579f47a7860392474ba82aa0">Reach them by</label><select id="er-97fcf641579f47a7860392474ba82aa0" name="prefers"><option value="email" >Email</option><option value="sms" selected>Text</option></select></div>
+      <div><label for="et-97fcf641579f47a7860392474ba82aa0">Trade</label><select id="et-97fcf641579f47a7860392474ba82aa0" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" selected>Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-97fcf641579f47a7860392474ba82aa0">Cities served</label><input id="ea-97fcf641579f47a7860392474ba82aa0" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add plumber</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="plumber">
+    <div class="g2">
+      <div><label for="n-plumber">Contact name</label><input id="n-plumber" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-plumber">Company</label><input id="c-plumber" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-plumber">Email</label><input id="e-plumber" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-plumber">Mobile</label><input id="p-plumber" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-plumber">Reach them by</label><select id="r-plumber" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-plumber">Cities served</label><input id="a-plumber" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add plumber</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-electrician">
+  <div class="spread thead"><h2>Electricians <span class="tcount">1</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/140742de0acf4400bcfd0eb49b793388/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Brightline Electric</b><div class="small muted">Omar Reyes · prefers email</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">omar@brightline.example.com<br>(510) 555-2116</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-140742de0acf4400bcfd0eb49b793388" onclick="const f=document.getElementById('edit-140742de0acf4400bcfd0eb49b793388');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/140742de0acf4400bcfd0eb49b793388/remove" onsubmit="return confirm('Remove Brightline Electric? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Brightline Electric">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/140742de0acf4400bcfd0eb49b793388/edit" class="vedit" id="edit-140742de0acf4400bcfd0eb49b793388" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-140742de0acf4400bcfd0eb49b793388">Contact name</label><input id="en-140742de0acf4400bcfd0eb49b793388" name="name" required value="Omar Reyes"></div>
+      <div><label for="ec-140742de0acf4400bcfd0eb49b793388">Company</label><input id="ec-140742de0acf4400bcfd0eb49b793388" name="company" value="Brightline Electric"></div>
+      <div><label for="ee-140742de0acf4400bcfd0eb49b793388">Email</label><input id="ee-140742de0acf4400bcfd0eb49b793388" name="email" type="email" value="omar@brightline.example.com"></div>
+      <div><label for="ep-140742de0acf4400bcfd0eb49b793388">Mobile</label><input id="ep-140742de0acf4400bcfd0eb49b793388" name="phone" type="tel" value="(510) 555-2116"></div>
+      <div><label for="er-140742de0acf4400bcfd0eb49b793388">Reach them by</label><select id="er-140742de0acf4400bcfd0eb49b793388" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-140742de0acf4400bcfd0eb49b793388">Trade</label><select id="et-140742de0acf4400bcfd0eb49b793388" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" selected>Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-140742de0acf4400bcfd0eb49b793388">Cities served</label><input id="ea-140742de0acf4400bcfd0eb49b793388" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add electrician</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="electrician">
+    <div class="g2">
+      <div><label for="n-electrician">Contact name</label><input id="n-electrician" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-electrician">Company</label><input id="c-electrician" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-electrician">Email</label><input id="e-electrician" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-electrician">Mobile</label><input id="p-electrician" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-electrician">Reach them by</label><select id="r-electrician" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-electrician">Cities served</label><input id="a-electrician" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add electrician</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-handyman">
+  <div class="spread thead"><h2>Handymans <span class="tcount">2</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/1f094c28523a4a0c9d30aaad2b49d4f6/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Diaz Home Repair</b><div class="small muted">Marco Diaz · prefers email · 2 jobs</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">marco@diaz.example.com<br>(510) 555-2100</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-1f094c28523a4a0c9d30aaad2b49d4f6" onclick="const f=document.getElementById('edit-1f094c28523a4a0c9d30aaad2b49d4f6');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/1f094c28523a4a0c9d30aaad2b49d4f6/remove" onsubmit="return confirm('Remove Diaz Home Repair? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Diaz Home Repair">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/1f094c28523a4a0c9d30aaad2b49d4f6/edit" class="vedit" id="edit-1f094c28523a4a0c9d30aaad2b49d4f6" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-1f094c28523a4a0c9d30aaad2b49d4f6">Contact name</label><input id="en-1f094c28523a4a0c9d30aaad2b49d4f6" name="name" required value="Marco Diaz"></div>
+      <div><label for="ec-1f094c28523a4a0c9d30aaad2b49d4f6">Company</label><input id="ec-1f094c28523a4a0c9d30aaad2b49d4f6" name="company" value="Diaz Home Repair"></div>
+      <div><label for="ee-1f094c28523a4a0c9d30aaad2b49d4f6">Email</label><input id="ee-1f094c28523a4a0c9d30aaad2b49d4f6" name="email" type="email" value="marco@diaz.example.com"></div>
+      <div><label for="ep-1f094c28523a4a0c9d30aaad2b49d4f6">Mobile</label><input id="ep-1f094c28523a4a0c9d30aaad2b49d4f6" name="phone" type="tel" value="(510) 555-2100"></div>
+      <div><label for="er-1f094c28523a4a0c9d30aaad2b49d4f6">Reach them by</label><select id="er-1f094c28523a4a0c9d30aaad2b49d4f6" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-1f094c28523a4a0c9d30aaad2b49d4f6">Trade</label><select id="et-1f094c28523a4a0c9d30aaad2b49d4f6" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" selected>Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-1f094c28523a4a0c9d30aaad2b49d4f6">Cities served</label><input id="ea-1f094c28523a4a0c9d30aaad2b49d4f6" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/007c4fcca020482a8035ccf628f50e77/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star " title="Mark preferred" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>FixRight Services</b><div class="small muted">Kevin Ng · prefers texts · 1 job</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">kevin@fixright.example.com<br>(510) 555-2101</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-007c4fcca020482a8035ccf628f50e77" onclick="const f=document.getElementById('edit-007c4fcca020482a8035ccf628f50e77');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/007c4fcca020482a8035ccf628f50e77/remove" onsubmit="return confirm('Remove FixRight Services? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove FixRight Services">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/007c4fcca020482a8035ccf628f50e77/edit" class="vedit" id="edit-007c4fcca020482a8035ccf628f50e77" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-007c4fcca020482a8035ccf628f50e77">Contact name</label><input id="en-007c4fcca020482a8035ccf628f50e77" name="name" required value="Kevin Ng"></div>
+      <div><label for="ec-007c4fcca020482a8035ccf628f50e77">Company</label><input id="ec-007c4fcca020482a8035ccf628f50e77" name="company" value="FixRight Services"></div>
+      <div><label for="ee-007c4fcca020482a8035ccf628f50e77">Email</label><input id="ee-007c4fcca020482a8035ccf628f50e77" name="email" type="email" value="kevin@fixright.example.com"></div>
+      <div><label for="ep-007c4fcca020482a8035ccf628f50e77">Mobile</label><input id="ep-007c4fcca020482a8035ccf628f50e77" name="phone" type="tel" value="(510) 555-2101"></div>
+      <div><label for="er-007c4fcca020482a8035ccf628f50e77">Reach them by</label><select id="er-007c4fcca020482a8035ccf628f50e77" name="prefers"><option value="email" >Email</option><option value="sms" selected>Text</option></select></div>
+      <div><label for="et-007c4fcca020482a8035ccf628f50e77">Trade</label><select id="et-007c4fcca020482a8035ccf628f50e77" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" selected>Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-007c4fcca020482a8035ccf628f50e77">Cities served</label><input id="ea-007c4fcca020482a8035ccf628f50e77" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" > Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add handyman</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="handyman">
+    <div class="g2">
+      <div><label for="n-handyman">Contact name</label><input id="n-handyman" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-handyman">Company</label><input id="c-handyman" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-handyman">Email</label><input id="e-handyman" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-handyman">Mobile</label><input id="p-handyman" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-handyman">Reach them by</label><select id="r-handyman" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-handyman">Cities served</label><input id="a-handyman" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add handyman</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-painter">
+  <div class="spread thead"><h2>Painters <span class="tcount">3</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/b4f2db81cee548ba9a316aceb89b91e6/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Ortega Painting</b><div class="small muted">Luis Ortega · prefers email · 1 job</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">luis@ortega.example.com<br>(510) 555-2102</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-b4f2db81cee548ba9a316aceb89b91e6" onclick="const f=document.getElementById('edit-b4f2db81cee548ba9a316aceb89b91e6');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/b4f2db81cee548ba9a316aceb89b91e6/remove" onsubmit="return confirm('Remove Ortega Painting? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Ortega Painting">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/b4f2db81cee548ba9a316aceb89b91e6/edit" class="vedit" id="edit-b4f2db81cee548ba9a316aceb89b91e6" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-b4f2db81cee548ba9a316aceb89b91e6">Contact name</label><input id="en-b4f2db81cee548ba9a316aceb89b91e6" name="name" required value="Luis Ortega"></div>
+      <div><label for="ec-b4f2db81cee548ba9a316aceb89b91e6">Company</label><input id="ec-b4f2db81cee548ba9a316aceb89b91e6" name="company" value="Ortega Painting"></div>
+      <div><label for="ee-b4f2db81cee548ba9a316aceb89b91e6">Email</label><input id="ee-b4f2db81cee548ba9a316aceb89b91e6" name="email" type="email" value="luis@ortega.example.com"></div>
+      <div><label for="ep-b4f2db81cee548ba9a316aceb89b91e6">Mobile</label><input id="ep-b4f2db81cee548ba9a316aceb89b91e6" name="phone" type="tel" value="(510) 555-2102"></div>
+      <div><label for="er-b4f2db81cee548ba9a316aceb89b91e6">Reach them by</label><select id="er-b4f2db81cee548ba9a316aceb89b91e6" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-b4f2db81cee548ba9a316aceb89b91e6">Trade</label><select id="et-b4f2db81cee548ba9a316aceb89b91e6" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" selected>Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-b4f2db81cee548ba9a316aceb89b91e6">Cities served</label><input id="ea-b4f2db81cee548ba9a316aceb89b91e6" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/e89787b418be453391d083af4f330882/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star " title="Mark preferred" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Brightwall Painters</b><div class="small muted">Jenna Ford · prefers email</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">jenna@brightwall.example.com<br>(510) 555-2103</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-e89787b418be453391d083af4f330882" onclick="const f=document.getElementById('edit-e89787b418be453391d083af4f330882');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/e89787b418be453391d083af4f330882/remove" onsubmit="return confirm('Remove Brightwall Painters? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Brightwall Painters">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/e89787b418be453391d083af4f330882/edit" class="vedit" id="edit-e89787b418be453391d083af4f330882" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-e89787b418be453391d083af4f330882">Contact name</label><input id="en-e89787b418be453391d083af4f330882" name="name" required value="Jenna Ford"></div>
+      <div><label for="ec-e89787b418be453391d083af4f330882">Company</label><input id="ec-e89787b418be453391d083af4f330882" name="company" value="Brightwall Painters"></div>
+      <div><label for="ee-e89787b418be453391d083af4f330882">Email</label><input id="ee-e89787b418be453391d083af4f330882" name="email" type="email" value="jenna@brightwall.example.com"></div>
+      <div><label for="ep-e89787b418be453391d083af4f330882">Mobile</label><input id="ep-e89787b418be453391d083af4f330882" name="phone" type="tel" value="(510) 555-2103"></div>
+      <div><label for="er-e89787b418be453391d083af4f330882">Reach them by</label><select id="er-e89787b418be453391d083af4f330882" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-e89787b418be453391d083af4f330882">Trade</label><select id="et-e89787b418be453391d083af4f330882" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" selected>Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-e89787b418be453391d083af4f330882">Cities served</label><input id="ea-e89787b418be453391d083af4f330882" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" > Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/a64aa4cb273c45e086804678e712251e/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star " title="Mark preferred" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Patel Pro Paint</b><div class="small muted">Sam Patel · prefers texts</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">sam@patel.example.com<br>(510) 555-2104</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-a64aa4cb273c45e086804678e712251e" onclick="const f=document.getElementById('edit-a64aa4cb273c45e086804678e712251e');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/a64aa4cb273c45e086804678e712251e/remove" onsubmit="return confirm('Remove Patel Pro Paint? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Patel Pro Paint">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/a64aa4cb273c45e086804678e712251e/edit" class="vedit" id="edit-a64aa4cb273c45e086804678e712251e" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-a64aa4cb273c45e086804678e712251e">Contact name</label><input id="en-a64aa4cb273c45e086804678e712251e" name="name" required value="Sam Patel"></div>
+      <div><label for="ec-a64aa4cb273c45e086804678e712251e">Company</label><input id="ec-a64aa4cb273c45e086804678e712251e" name="company" value="Patel Pro Paint"></div>
+      <div><label for="ee-a64aa4cb273c45e086804678e712251e">Email</label><input id="ee-a64aa4cb273c45e086804678e712251e" name="email" type="email" value="sam@patel.example.com"></div>
+      <div><label for="ep-a64aa4cb273c45e086804678e712251e">Mobile</label><input id="ep-a64aa4cb273c45e086804678e712251e" name="phone" type="tel" value="(510) 555-2104"></div>
+      <div><label for="er-a64aa4cb273c45e086804678e712251e">Reach them by</label><select id="er-a64aa4cb273c45e086804678e712251e" name="prefers"><option value="email" >Email</option><option value="sms" selected>Text</option></select></div>
+      <div><label for="et-a64aa4cb273c45e086804678e712251e">Trade</label><select id="et-a64aa4cb273c45e086804678e712251e" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" selected>Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-a64aa4cb273c45e086804678e712251e">Cities served</label><input id="ea-a64aa4cb273c45e086804678e712251e" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" > Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add painter</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="painter">
+    <div class="g2">
+      <div><label for="n-painter">Contact name</label><input id="n-painter" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-painter">Company</label><input id="c-painter" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-painter">Email</label><input id="e-painter" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-painter">Mobile</label><input id="p-painter" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-painter">Reach them by</label><select id="r-painter" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-painter">Cities served</label><input id="a-painter" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add painter</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-flooring">
+  <div class="spread thead"><h2>Flooring installers <span class="tcount">1</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/bfe83f0ab8b34c93b0a8d7c0ed962294/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Plank &amp; Co. Floors</b><div class="small muted">Lena Wu · prefers email</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">lena@plank.example.com<br>(510) 555-2118</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-bfe83f0ab8b34c93b0a8d7c0ed962294" onclick="const f=document.getElementById('edit-bfe83f0ab8b34c93b0a8d7c0ed962294');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/bfe83f0ab8b34c93b0a8d7c0ed962294/remove" onsubmit="return confirm('Remove Plank &amp; Co. Floors? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Plank &amp; Co. Floors">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/bfe83f0ab8b34c93b0a8d7c0ed962294/edit" class="vedit" id="edit-bfe83f0ab8b34c93b0a8d7c0ed962294" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-bfe83f0ab8b34c93b0a8d7c0ed962294">Contact name</label><input id="en-bfe83f0ab8b34c93b0a8d7c0ed962294" name="name" required value="Lena Wu"></div>
+      <div><label for="ec-bfe83f0ab8b34c93b0a8d7c0ed962294">Company</label><input id="ec-bfe83f0ab8b34c93b0a8d7c0ed962294" name="company" value="Plank &amp; Co. Floors"></div>
+      <div><label for="ee-bfe83f0ab8b34c93b0a8d7c0ed962294">Email</label><input id="ee-bfe83f0ab8b34c93b0a8d7c0ed962294" name="email" type="email" value="lena@plank.example.com"></div>
+      <div><label for="ep-bfe83f0ab8b34c93b0a8d7c0ed962294">Mobile</label><input id="ep-bfe83f0ab8b34c93b0a8d7c0ed962294" name="phone" type="tel" value="(510) 555-2118"></div>
+      <div><label for="er-bfe83f0ab8b34c93b0a8d7c0ed962294">Reach them by</label><select id="er-bfe83f0ab8b34c93b0a8d7c0ed962294" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-bfe83f0ab8b34c93b0a8d7c0ed962294">Trade</label><select id="et-bfe83f0ab8b34c93b0a8d7c0ed962294" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" selected>Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-bfe83f0ab8b34c93b0a8d7c0ed962294">Cities served</label><input id="ea-bfe83f0ab8b34c93b0a8d7c0ed962294" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add flooring installer</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="flooring">
+    <div class="g2">
+      <div><label for="n-flooring">Contact name</label><input id="n-flooring" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-flooring">Company</label><input id="c-flooring" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-flooring">Email</label><input id="e-flooring" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-flooring">Mobile</label><input id="p-flooring" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-flooring">Reach them by</label><select id="r-flooring" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-flooring">Cities served</label><input id="a-flooring" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add flooring installer</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-landscaper">
+  <div class="spread thead"><h2>Landscapers <span class="tcount">1</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/808dd9cf78884dd19987688e6f4dd2ab/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Greenline Yards</b><div class="small muted">Ana Ruiz · prefers texts · 1 job</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">ana@greenline.example.com<br>(510) 555-2105</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-808dd9cf78884dd19987688e6f4dd2ab" onclick="const f=document.getElementById('edit-808dd9cf78884dd19987688e6f4dd2ab');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/808dd9cf78884dd19987688e6f4dd2ab/remove" onsubmit="return confirm('Remove Greenline Yards? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Greenline Yards">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/808dd9cf78884dd19987688e6f4dd2ab/edit" class="vedit" id="edit-808dd9cf78884dd19987688e6f4dd2ab" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-808dd9cf78884dd19987688e6f4dd2ab">Contact name</label><input id="en-808dd9cf78884dd19987688e6f4dd2ab" name="name" required value="Ana Ruiz"></div>
+      <div><label for="ec-808dd9cf78884dd19987688e6f4dd2ab">Company</label><input id="ec-808dd9cf78884dd19987688e6f4dd2ab" name="company" value="Greenline Yards"></div>
+      <div><label for="ee-808dd9cf78884dd19987688e6f4dd2ab">Email</label><input id="ee-808dd9cf78884dd19987688e6f4dd2ab" name="email" type="email" value="ana@greenline.example.com"></div>
+      <div><label for="ep-808dd9cf78884dd19987688e6f4dd2ab">Mobile</label><input id="ep-808dd9cf78884dd19987688e6f4dd2ab" name="phone" type="tel" value="(510) 555-2105"></div>
+      <div><label for="er-808dd9cf78884dd19987688e6f4dd2ab">Reach them by</label><select id="er-808dd9cf78884dd19987688e6f4dd2ab" name="prefers"><option value="email" >Email</option><option value="sms" selected>Text</option></select></div>
+      <div><label for="et-808dd9cf78884dd19987688e6f4dd2ab">Trade</label><select id="et-808dd9cf78884dd19987688e6f4dd2ab" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" selected>Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-808dd9cf78884dd19987688e6f4dd2ab">Cities served</label><input id="ea-808dd9cf78884dd19987688e6f4dd2ab" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add landscaper</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="landscaper">
+    <div class="g2">
+      <div><label for="n-landscaper">Contact name</label><input id="n-landscaper" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-landscaper">Company</label><input id="c-landscaper" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-landscaper">Email</label><input id="e-landscaper" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-landscaper">Mobile</label><input id="p-landscaper" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-landscaper">Reach them by</label><select id="r-landscaper" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-landscaper">Cities served</label><input id="a-landscaper" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add landscaper</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-carpet_cleaner">
+  <div class="spread thead"><h2>Carpet cleaners <span class="tcount">1</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/71695890824e4616935207e3926dc370/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>FreshStep Carpet Care</b><div class="small muted">Ben Ortiz · prefers email</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">ben@freshstep.example.com<br>(510) 555-2121</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-71695890824e4616935207e3926dc370" onclick="const f=document.getElementById('edit-71695890824e4616935207e3926dc370');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/71695890824e4616935207e3926dc370/remove" onsubmit="return confirm('Remove FreshStep Carpet Care? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove FreshStep Carpet Care">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/71695890824e4616935207e3926dc370/edit" class="vedit" id="edit-71695890824e4616935207e3926dc370" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-71695890824e4616935207e3926dc370">Contact name</label><input id="en-71695890824e4616935207e3926dc370" name="name" required value="Ben Ortiz"></div>
+      <div><label for="ec-71695890824e4616935207e3926dc370">Company</label><input id="ec-71695890824e4616935207e3926dc370" name="company" value="FreshStep Carpet Care"></div>
+      <div><label for="ee-71695890824e4616935207e3926dc370">Email</label><input id="ee-71695890824e4616935207e3926dc370" name="email" type="email" value="ben@freshstep.example.com"></div>
+      <div><label for="ep-71695890824e4616935207e3926dc370">Mobile</label><input id="ep-71695890824e4616935207e3926dc370" name="phone" type="tel" value="(510) 555-2121"></div>
+      <div><label for="er-71695890824e4616935207e3926dc370">Reach them by</label><select id="er-71695890824e4616935207e3926dc370" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-71695890824e4616935207e3926dc370">Trade</label><select id="et-71695890824e4616935207e3926dc370" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" selected>Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-71695890824e4616935207e3926dc370">Cities served</label><input id="ea-71695890824e4616935207e3926dc370" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add carpet cleaner</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="carpet_cleaner">
+    <div class="g2">
+      <div><label for="n-carpet_cleaner">Contact name</label><input id="n-carpet_cleaner" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-carpet_cleaner">Company</label><input id="c-carpet_cleaner" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-carpet_cleaner">Email</label><input id="e-carpet_cleaner" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-carpet_cleaner">Mobile</label><input id="p-carpet_cleaner" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-carpet_cleaner">Reach them by</label><select id="r-carpet_cleaner" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-carpet_cleaner">Cities served</label><input id="a-carpet_cleaner" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add carpet cleaner</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-cleaner">
+  <div class="spread thead"><h2>Cleaners <span class="tcount">2</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/20d4bd5bb4604fc89784b110fdb37e4b/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Sparkle Move-Out Cleaning</b><div class="small muted">Rosa Lima · prefers texts · 1 job</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">rosa@sparkle.example.com<br>(510) 555-2106</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-20d4bd5bb4604fc89784b110fdb37e4b" onclick="const f=document.getElementById('edit-20d4bd5bb4604fc89784b110fdb37e4b');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/20d4bd5bb4604fc89784b110fdb37e4b/remove" onsubmit="return confirm('Remove Sparkle Move-Out Cleaning? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Sparkle Move-Out Cleaning">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/20d4bd5bb4604fc89784b110fdb37e4b/edit" class="vedit" id="edit-20d4bd5bb4604fc89784b110fdb37e4b" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-20d4bd5bb4604fc89784b110fdb37e4b">Contact name</label><input id="en-20d4bd5bb4604fc89784b110fdb37e4b" name="name" required value="Rosa Lima"></div>
+      <div><label for="ec-20d4bd5bb4604fc89784b110fdb37e4b">Company</label><input id="ec-20d4bd5bb4604fc89784b110fdb37e4b" name="company" value="Sparkle Move-Out Cleaning"></div>
+      <div><label for="ee-20d4bd5bb4604fc89784b110fdb37e4b">Email</label><input id="ee-20d4bd5bb4604fc89784b110fdb37e4b" name="email" type="email" value="rosa@sparkle.example.com"></div>
+      <div><label for="ep-20d4bd5bb4604fc89784b110fdb37e4b">Mobile</label><input id="ep-20d4bd5bb4604fc89784b110fdb37e4b" name="phone" type="tel" value="(510) 555-2106"></div>
+      <div><label for="er-20d4bd5bb4604fc89784b110fdb37e4b">Reach them by</label><select id="er-20d4bd5bb4604fc89784b110fdb37e4b" name="prefers"><option value="email" >Email</option><option value="sms" selected>Text</option></select></div>
+      <div><label for="et-20d4bd5bb4604fc89784b110fdb37e4b">Trade</label><select id="et-20d4bd5bb4604fc89784b110fdb37e4b" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" selected>Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-20d4bd5bb4604fc89784b110fdb37e4b">Cities served</label><input id="ea-20d4bd5bb4604fc89784b110fdb37e4b" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/df06e0d31dcd43c0bebfcb52ab11e3e1/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star " title="Mark preferred" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Clean Slate Co.</b><div class="small muted">Tina Vo · prefers email</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">tina@clean.example.com<br>(510) 555-2107</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-df06e0d31dcd43c0bebfcb52ab11e3e1" onclick="const f=document.getElementById('edit-df06e0d31dcd43c0bebfcb52ab11e3e1');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/df06e0d31dcd43c0bebfcb52ab11e3e1/remove" onsubmit="return confirm('Remove Clean Slate Co.? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Clean Slate Co.">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/df06e0d31dcd43c0bebfcb52ab11e3e1/edit" class="vedit" id="edit-df06e0d31dcd43c0bebfcb52ab11e3e1" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-df06e0d31dcd43c0bebfcb52ab11e3e1">Contact name</label><input id="en-df06e0d31dcd43c0bebfcb52ab11e3e1" name="name" required value="Tina Vo"></div>
+      <div><label for="ec-df06e0d31dcd43c0bebfcb52ab11e3e1">Company</label><input id="ec-df06e0d31dcd43c0bebfcb52ab11e3e1" name="company" value="Clean Slate Co."></div>
+      <div><label for="ee-df06e0d31dcd43c0bebfcb52ab11e3e1">Email</label><input id="ee-df06e0d31dcd43c0bebfcb52ab11e3e1" name="email" type="email" value="tina@clean.example.com"></div>
+      <div><label for="ep-df06e0d31dcd43c0bebfcb52ab11e3e1">Mobile</label><input id="ep-df06e0d31dcd43c0bebfcb52ab11e3e1" name="phone" type="tel" value="(510) 555-2107"></div>
+      <div><label for="er-df06e0d31dcd43c0bebfcb52ab11e3e1">Reach them by</label><select id="er-df06e0d31dcd43c0bebfcb52ab11e3e1" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-df06e0d31dcd43c0bebfcb52ab11e3e1">Trade</label><select id="et-df06e0d31dcd43c0bebfcb52ab11e3e1" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" selected>Cleaner</option><option value="stager" >Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-df06e0d31dcd43c0bebfcb52ab11e3e1">Cities served</label><input id="ea-df06e0d31dcd43c0bebfcb52ab11e3e1" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" > Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add cleaner</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="cleaner">
+    <div class="g2">
+      <div><label for="n-cleaner">Contact name</label><input id="n-cleaner" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-cleaner">Company</label><input id="c-cleaner" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-cleaner">Email</label><input id="e-cleaner" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-cleaner">Mobile</label><input id="p-cleaner" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-cleaner">Reach them by</label><select id="r-cleaner" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-cleaner">Cities served</label><input id="a-cleaner" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add cleaner</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-stager">
+  <div class="spread thead"><h2>Stagers <span class="tcount">2</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/18ee37c88cbe4d7da86df621ee2b6dc2/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Holt &amp; Co. Staging</b><div class="small muted">Megan Holt · prefers email</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">megan@holt.example.com<br>(510) 555-2108</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-18ee37c88cbe4d7da86df621ee2b6dc2" onclick="const f=document.getElementById('edit-18ee37c88cbe4d7da86df621ee2b6dc2');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/18ee37c88cbe4d7da86df621ee2b6dc2/remove" onsubmit="return confirm('Remove Holt &amp; Co. Staging? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Holt &amp; Co. Staging">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/18ee37c88cbe4d7da86df621ee2b6dc2/edit" class="vedit" id="edit-18ee37c88cbe4d7da86df621ee2b6dc2" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-18ee37c88cbe4d7da86df621ee2b6dc2">Contact name</label><input id="en-18ee37c88cbe4d7da86df621ee2b6dc2" name="name" required value="Megan Holt"></div>
+      <div><label for="ec-18ee37c88cbe4d7da86df621ee2b6dc2">Company</label><input id="ec-18ee37c88cbe4d7da86df621ee2b6dc2" name="company" value="Holt &amp; Co. Staging"></div>
+      <div><label for="ee-18ee37c88cbe4d7da86df621ee2b6dc2">Email</label><input id="ee-18ee37c88cbe4d7da86df621ee2b6dc2" name="email" type="email" value="megan@holt.example.com"></div>
+      <div><label for="ep-18ee37c88cbe4d7da86df621ee2b6dc2">Mobile</label><input id="ep-18ee37c88cbe4d7da86df621ee2b6dc2" name="phone" type="tel" value="(510) 555-2108"></div>
+      <div><label for="er-18ee37c88cbe4d7da86df621ee2b6dc2">Reach them by</label><select id="er-18ee37c88cbe4d7da86df621ee2b6dc2" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-18ee37c88cbe4d7da86df621ee2b6dc2">Trade</label><select id="et-18ee37c88cbe4d7da86df621ee2b6dc2" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" selected>Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-18ee37c88cbe4d7da86df621ee2b6dc2">Cities served</label><input id="ea-18ee37c88cbe4d7da86df621ee2b6dc2" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/46a958be1c1249ed9180ee2e970e830d/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star " title="Mark preferred" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Nest Staging</b><div class="small muted">Priya Shah · prefers email · 1 job</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">priya@nest.example.com<br>(510) 555-2109</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-46a958be1c1249ed9180ee2e970e830d" onclick="const f=document.getElementById('edit-46a958be1c1249ed9180ee2e970e830d');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/46a958be1c1249ed9180ee2e970e830d/remove" onsubmit="return confirm('Remove Nest Staging? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Nest Staging">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/46a958be1c1249ed9180ee2e970e830d/edit" class="vedit" id="edit-46a958be1c1249ed9180ee2e970e830d" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-46a958be1c1249ed9180ee2e970e830d">Contact name</label><input id="en-46a958be1c1249ed9180ee2e970e830d" name="name" required value="Priya Shah"></div>
+      <div><label for="ec-46a958be1c1249ed9180ee2e970e830d">Company</label><input id="ec-46a958be1c1249ed9180ee2e970e830d" name="company" value="Nest Staging"></div>
+      <div><label for="ee-46a958be1c1249ed9180ee2e970e830d">Email</label><input id="ee-46a958be1c1249ed9180ee2e970e830d" name="email" type="email" value="priya@nest.example.com"></div>
+      <div><label for="ep-46a958be1c1249ed9180ee2e970e830d">Mobile</label><input id="ep-46a958be1c1249ed9180ee2e970e830d" name="phone" type="tel" value="(510) 555-2109"></div>
+      <div><label for="er-46a958be1c1249ed9180ee2e970e830d">Reach them by</label><select id="er-46a958be1c1249ed9180ee2e970e830d" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-46a958be1c1249ed9180ee2e970e830d">Trade</label><select id="et-46a958be1c1249ed9180ee2e970e830d" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" selected>Stager</option><option value="photographer" >Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-46a958be1c1249ed9180ee2e970e830d">Cities served</label><input id="ea-46a958be1c1249ed9180ee2e970e830d" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" > Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add stager</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="stager">
+    <div class="g2">
+      <div><label for="n-stager">Contact name</label><input id="n-stager" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-stager">Company</label><input id="c-stager" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-stager">Email</label><input id="e-stager" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-stager">Mobile</label><input id="p-stager" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-stager">Reach them by</label><select id="r-stager" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-stager">Cities served</label><input id="a-stager" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add stager</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+<section class="card trade" id="trade-photographer">
+  <div class="spread thead"><h2>Photographers <span class="tcount">2</span></h2></div>
+  
+
+
+
+
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/8fa4b45862984eb1b4b3c261b5d6b607/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star on" title="Preferred: asked first" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Bay Lens Media</b><div class="small muted">Derek Lam · prefers email · 1 job</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">derek@bay.example.com<br>(510) 555-2110</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-8fa4b45862984eb1b4b3c261b5d6b607" onclick="const f=document.getElementById('edit-8fa4b45862984eb1b4b3c261b5d6b607');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/8fa4b45862984eb1b4b3c261b5d6b607/remove" onsubmit="return confirm('Remove Bay Lens Media? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Bay Lens Media">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/8fa4b45862984eb1b4b3c261b5d6b607/edit" class="vedit" id="edit-8fa4b45862984eb1b4b3c261b5d6b607" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-8fa4b45862984eb1b4b3c261b5d6b607">Contact name</label><input id="en-8fa4b45862984eb1b4b3c261b5d6b607" name="name" required value="Derek Lam"></div>
+      <div><label for="ec-8fa4b45862984eb1b4b3c261b5d6b607">Company</label><input id="ec-8fa4b45862984eb1b4b3c261b5d6b607" name="company" value="Bay Lens Media"></div>
+      <div><label for="ee-8fa4b45862984eb1b4b3c261b5d6b607">Email</label><input id="ee-8fa4b45862984eb1b4b3c261b5d6b607" name="email" type="email" value="derek@bay.example.com"></div>
+      <div><label for="ep-8fa4b45862984eb1b4b3c261b5d6b607">Mobile</label><input id="ep-8fa4b45862984eb1b4b3c261b5d6b607" name="phone" type="tel" value="(510) 555-2110"></div>
+      <div><label for="er-8fa4b45862984eb1b4b3c261b5d6b607">Reach them by</label><select id="er-8fa4b45862984eb1b4b3c261b5d6b607" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-8fa4b45862984eb1b4b3c261b5d6b607">Trade</label><select id="et-8fa4b45862984eb1b4b3c261b5d6b607" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" selected>Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-8fa4b45862984eb1b4b3c261b5d6b607">Cities served</label><input id="ea-8fa4b45862984eb1b4b3c261b5d6b607" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" checked> Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  <div class="vrow">
+    <form method="post" action="/vendors/9b46f60570c24aca84553c91b6b757d2/preferred"><input type="hidden" name="csrf_token" value="">
+      <button class="star " title="Mark preferred" aria-label="Toggle preferred">★</button></form>
+    <div class="vmain"><b>Openhouse Visuals</b><div class="small muted">Olivia Park · prefers email</div>
+      <div class="small muted">Works anywhere</div></div>
+    <div class="small muted vcontact">olivia@openhouse.example.com<br>(510) 555-2111</div>
+    <div class="vact">
+    <button class="btn ghost small" type="button" aria-expanded="false" aria-controls="edit-9b46f60570c24aca84553c91b6b757d2" onclick="const f=document.getElementById('edit-9b46f60570c24aca84553c91b6b757d2');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.querySelector('input[name=name]').focus()">Edit</button>
+    <form method="post" action="/vendors/9b46f60570c24aca84553c91b6b757d2/remove" onsubmit="return confirm('Remove Openhouse Visuals? They won\'t be asked for new quotes. Past jobs stay on your listings.')"><input type="hidden" name="csrf_token" value="">
+      <button class="btn ghost small danger" type="submit" aria-label="Remove Openhouse Visuals">Remove</button></form>
+    </div>
+  </div>
+  <form method="post" action="/vendors/9b46f60570c24aca84553c91b6b757d2/edit" class="vedit" id="edit-9b46f60570c24aca84553c91b6b757d2" hidden>
+    <input type="hidden" name="csrf_token" value="">
+    
+    <div class="g2">
+      <div><label for="en-9b46f60570c24aca84553c91b6b757d2">Contact name</label><input id="en-9b46f60570c24aca84553c91b6b757d2" name="name" required value="Olivia Park"></div>
+      <div><label for="ec-9b46f60570c24aca84553c91b6b757d2">Company</label><input id="ec-9b46f60570c24aca84553c91b6b757d2" name="company" value="Openhouse Visuals"></div>
+      <div><label for="ee-9b46f60570c24aca84553c91b6b757d2">Email</label><input id="ee-9b46f60570c24aca84553c91b6b757d2" name="email" type="email" value="olivia@openhouse.example.com"></div>
+      <div><label for="ep-9b46f60570c24aca84553c91b6b757d2">Mobile</label><input id="ep-9b46f60570c24aca84553c91b6b757d2" name="phone" type="tel" value="(510) 555-2111"></div>
+      <div><label for="er-9b46f60570c24aca84553c91b6b757d2">Reach them by</label><select id="er-9b46f60570c24aca84553c91b6b757d2" name="prefers"><option value="email" selected>Email</option><option value="sms" >Text</option></select></div>
+      <div><label for="et-9b46f60570c24aca84553c91b6b757d2">Trade</label><select id="et-9b46f60570c24aca84553c91b6b757d2" name="trade"><option value="inspector" >Home inspector</option><option value="pest_inspector" >Pest inspector</option><option value="roofer" >Roofer</option><option value="plumber" >Plumber</option><option value="electrician" >Electrician</option><option value="handyman" >Handyman</option><option value="painter" >Painter</option><option value="flooring" >Flooring installer</option><option value="landscaper" >Landscaper</option><option value="pressure_washer" >Pressure washer</option><option value="junk_removal" >Junk hauler</option><option value="window_washer" >Window washer</option><option value="carpet_cleaner" >Carpet cleaner</option><option value="cleaner" >Cleaner</option><option value="stager" >Stager</option><option value="photographer" selected>Photographer</option><option value="sign_installer" >Sign installer</option></select></div>
+      <div class="span2"><label for="ea-9b46f60570c24aca84553c91b6b757d2">Cities served</label><input id="ea-9b46f60570c24aca84553c91b6b757d2" name="service_areas" value="" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1" > Preferred (asked first)</label>
+      <span class="row" style="gap:8px"><button class="btn ghost small" type="button" onclick="this.closest('form').hidden=true">Cancel</button><button class="btn small" type="submit">Save changes</button></span>
+    </div>
+  </form>
+  
+  
+<details class="addv" >
+  <summary class="small">+ Add photographer</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="photographer">
+    <div class="g2">
+      <div><label for="n-photographer">Contact name</label><input id="n-photographer" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-photographer">Company</label><input id="c-photographer" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-photographer">Email</label><input id="e-photographer" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-photographer">Mobile</label><input id="p-photographer" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-photographer">Reach them by</label><select id="r-photographer" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-photographer">Cities served</label><input id="a-photographer" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add photographer</button>
+    </div>
+  </form>
+</details>
+
+</section>
+
+
+
+<h2 style="margin-top:26px">No vendors yet for</h2>
+
+<div class="tgrid">
+  
+  <section class="card trade empty" id="trade-pressure_washer">
+    <div class="thead"><h3>Pressure washers</h3></div>
+    
+
+
+
+
+    
+<details class="addv" >
+  <summary class="small">+ Add pressure washer</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="pressure_washer">
+    <div class="g2">
+      <div><label for="n-pressure_washer">Contact name</label><input id="n-pressure_washer" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-pressure_washer">Company</label><input id="c-pressure_washer" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-pressure_washer">Email</label><input id="e-pressure_washer" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-pressure_washer">Mobile</label><input id="p-pressure_washer" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-pressure_washer">Reach them by</label><select id="r-pressure_washer" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-pressure_washer">Cities served</label><input id="a-pressure_washer" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add pressure washer</button>
+    </div>
+  </form>
+</details>
+
+  </section>
+  
+  <section class="card trade empty" id="trade-junk_removal">
+    <div class="thead"><h3>Junk haulers</h3></div>
+    
+
+
+
+
+    
+<details class="addv" >
+  <summary class="small">+ Add junk hauler</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="junk_removal">
+    <div class="g2">
+      <div><label for="n-junk_removal">Contact name</label><input id="n-junk_removal" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-junk_removal">Company</label><input id="c-junk_removal" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-junk_removal">Email</label><input id="e-junk_removal" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-junk_removal">Mobile</label><input id="p-junk_removal" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-junk_removal">Reach them by</label><select id="r-junk_removal" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-junk_removal">Cities served</label><input id="a-junk_removal" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add junk hauler</button>
+    </div>
+  </form>
+</details>
+
+  </section>
+  
+  <section class="card trade empty" id="trade-window_washer">
+    <div class="thead"><h3>Window washers</h3></div>
+    
+
+
+
+
+    
+<details class="addv" >
+  <summary class="small">+ Add window washer</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="window_washer">
+    <div class="g2">
+      <div><label for="n-window_washer">Contact name</label><input id="n-window_washer" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-window_washer">Company</label><input id="c-window_washer" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-window_washer">Email</label><input id="e-window_washer" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-window_washer">Mobile</label><input id="p-window_washer" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-window_washer">Reach them by</label><select id="r-window_washer" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-window_washer">Cities served</label><input id="a-window_washer" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add window washer</button>
+    </div>
+  </form>
+</details>
+
+  </section>
+  
+  <section class="card trade empty" id="trade-sign_installer">
+    <div class="thead"><h3>Sign installers</h3></div>
+    
+
+
+
+
+    
+<details class="addv" >
+  <summary class="small">+ Add sign installer</summary>
+  <form method="post" action="/vendors" class="addv-form">
+    <input type="hidden" name="csrf_token" value=""><input type="hidden" name="trade" value="sign_installer">
+    <div class="g2">
+      <div><label for="n-sign_installer">Contact name</label><input id="n-sign_installer" name="name" required placeholder="Pat Lee"></div>
+      <div><label for="c-sign_installer">Company</label><input id="c-sign_installer" name="company" placeholder="Lee Painting"></div>
+      <div><label for="e-sign_installer">Email</label><input id="e-sign_installer" name="email" type="email" placeholder="pat@leepainting.com"></div>
+      <div><label for="p-sign_installer">Mobile</label><input id="p-sign_installer" name="phone" type="tel" placeholder="(510) 555-0100"></div>
+      <div><label for="r-sign_installer">Reach them by</label><select id="r-sign_installer" name="prefers"><option value="email">Email</option><option value="sms">Text</option></select></div>
+      <div><label for="a-sign_installer">Cities served</label><input id="a-sign_installer" name="service_areas" placeholder="Blank = anywhere"></div>
+    </div>
+    <div class="row addv-foot">
+      <label class="check" style="margin:0"><input type="checkbox" name="preferred" value="1"> Preferred (asked first)</label>
+      <button class="btn small" type="submit">Add sign installer</button>
+    </div>
+  </form>
+</details>
+
+  </section>
+  
+</div>
+
+
+<style>
+.vhead{align-items:flex-end;gap:16px;margin-bottom:14px}
+@media(max-width:700px){.vhead{flex-direction:column;align-items:flex-start}}
+.trade{padding:14px 18px 10px;margin-top:14px;scroll-margin-top:84px}
+.trade h2{margin:0;font-size:20px}.trade h3{margin:0;font-size:16px}
+.tcount{font:600 12px system-ui;color:var(--soft);background:var(--sunk);border-radius:999px;padding:2px 8px;vertical-align:middle}
+.trade .vrow{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,220px) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.trade .vrow{border-bottom:0}.trade .vrow:first-of-type{margin-top:8px}
+.tnote{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0 4px}
+.vmain{min-width:0}.vact{display:flex;gap:6px;flex:none}.vact form{margin:0}
+.vedit{background:var(--sunk);border-radius:10px;padding:12px 14px;margin:0 0 10px}
+.vedit .span2{grid-column:1/-1}
+@media(max-width:700px){.trade .vrow{grid-template-columns:auto minmax(0,1fr) auto}.trade .vcontact{grid-column:2;grid-row:2}}
+.addv{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
+.addv>summary{cursor:pointer;color:var(--accent);font-weight:600;list-style:none;padding:2px 0 4px}
+.addv>summary::-webkit-details-marker{display:none}
+.addv[open]>summary{color:var(--soft)}
+.addv-form .g2,.vedit .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+@media(max-width:600px){.addv-form .g2,.vedit .g2{grid-template-columns:minmax(0,1fr)}}
+.addv-foot{justify-content:space-between;gap:10px;margin:10px 0 4px;flex-wrap:wrap}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.tgrid .trade{margin-top:0}.trade.empty .addv{border-top:0;margin-top:0;padding-top:4px}
+.trade.empty:has(.addv[open]){grid-column:1/-1}
+</style>
+
+</main>
+<footer class="site"><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></footer>
+<div id="toast" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#17201c;color:#fff;padding:10px 16px;border-radius:10px;font:14px system-ui;display:none;z-index:99"></div>
+<script>
+document.querySelectorAll('form').forEach(f => f.addEventListener('submit', e => {
+  e.preventDefault();
+  const a = f.getAttribute('action') || '';
+  const msg = a.endsWith('/remove') ? 'Preview: this would remove the vendor and show Undo in its card.' :
+    a === '/vendors' ? 'Preview: this would add the vendor to this trade.' :
+    a.endsWith('/edit') ? 'Preview: this would save the changes and show them in the trade card.' : a.endsWith('/preferred') ? 'Preview: this would toggle preferred.' : 'Preview only: nothing is saved.';
+  const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(window.__t); window.__t = setTimeout(() => t.style.display = 'none', 2600);
+}, true));
+window.confirm = () => true;
+document.querySelectorAll('a[href]').forEach(a => { if (!a.getAttribute('href').startsWith('#')) a.addEventListener('click', e => e.preventDefault()); });
+</script></body>
+</html>

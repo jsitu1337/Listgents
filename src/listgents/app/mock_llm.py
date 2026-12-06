@@ -245,6 +245,8 @@ class MockAnthropic:
         self.calls += 1
         messages = kw["messages"]
         forced = (kw.get("tool_choice") or {}).get("name")
+        if not forced and len(kw.get("tools") or []) == 1:  # tool_choice "auto" with one tool offered: answer with it
+            forced = kw["tools"][0]["name"]
         first = messages[0]["content"]
         chars = len(json.dumps(messages, default=str))
         if forced == "record_triage":
