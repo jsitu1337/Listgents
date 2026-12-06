@@ -25,6 +25,24 @@ class SendError(RuntimeError):
     pass
 
 
+# Domains reserved for examples (RFC 2606/6761). Nothing real lives there, so demo accounts and
+# addresses on them never reach a provider: their messages are logged like a dry run instead.
+DEMO_DOMAINS = ("example.com", "example.org", "example.net")
+DEMO_TLDS = (".test", ".example", ".invalid", ".localhost")
+
+
+def is_demo_address(addr: str | None) -> bool:
+    domain = parseaddr(addr or "")[1].rpartition("@")[2].strip().lower()
+    if not domain:
+        return False
+    return (domain in DEMO_DOMAINS or any(domain.endswith("." + d) for d in DEMO_DOMAINS)
+            or domain.endswith(DEMO_TLDS))
+
+
+def is_demo_account(realtor: Realtor) -> bool:
+    return is_demo_address(realtor.email)
+
+
 # Messages about the account itself still go out while it's scheduled for deletion.
 ACCOUNT_PURPOSES = {"login_link", "email_change", "account", "invite", "password_reset"}
 
@@ -112,6 +130,8 @@ class Outbox:
             row.status, row.error = "failed", "Account is deactivated; nothing is sent for it."
         elif realtor.deletion_requested_at and purpose not in ACCOUNT_PURPOSES:
             row.status, row.error = "failed", "Account is scheduled for deletion; nothing is sent for it."
+        elif is_demo_account(realtor) or (msg.channel == "email" and is_demo_address(msg.to)):
+            row.error = "Demo account or example address: logged, not sent."
         elif client is not None:
             row.provider = ("resend" if client is self.resend else "postmark") if msg.channel == "email" else "twilio"
             try:
@@ -144,7 +164,7 @@ class Outbox:
         """A message from Listgents itself, not on behalf of an agent (e.g. to the founder).
         Returns "sent", "failed: ..." or "logged" when email isn't connected."""
         client = self.resend or self.postmark
-        if client is None or not to:
+        if client is None or not to or is_demo_address(to):
             return "logged"
         msg = Outgoing("email", to, body, subject, formataddr(("Listgents", parseaddr(self.cfg.default_from_email)[1])))
         try:

@@ -41,8 +41,8 @@ FAQS = [
      "text": "By email and text, in your name, with your signature. Vendors reply the way they always do, and "
              "Listgents reads the replies for you."},
     {"q": "What does it cost?",
-     "text": "Your first listing is free during the pilot, with no card needed. We'll share pricing before you're "
-             "ever charged."},
+     "text": "Your first listing is free, with no card needed. After that it's $199 per listing, one time, with a "
+             "full refund if you ask within 7 days."},
     {"q": "What happens to my data?",
      "text": "It's yours. We never sell it, and you can download it or delete your account anytime. See our Privacy "
              "Policy.",
@@ -89,8 +89,9 @@ def structured_data(cfg, demo_videos: list[dict], faqs: list[dict] | None = None
                            "Books vendors that keep the go-live date", "Follow-ups for vendors who go quiet",
                            "Prep schedule built back from the go-live date", "Seller updates and cost summary",
                            "Agent approval rules and spending limits"],
-           "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD",
-                      "description": "First listing free during the pilot. No card needed."}}
+           "offers": {"@type": "Offer", "price": "199", "priceCurrency": "USD",
+                      "description": "First listing free, no card needed. Then $199 per listing, one time, "
+                                     "refundable within 7 days."}}
     faq = {"@type": "FAQPage", "@id": f"{base}{path}#faq", "inLanguage": lang, "url": f"{base}{path}",
            "mainEntity": [{"@type": "Question", "name": f["q"],
                            "acceptedAnswer": {"@type": "Answer", "text": f["text"]}} for f in faqs]}
@@ -165,7 +166,7 @@ def llms_txt(cfg, demo_videos: list[dict]) -> str:
              "- What it replaces: the calls and texts of getting quotes, comparing them, booking, and chasing replies",
              "- What it doesn't replace: the transaction coordinator's contract work",
              "- Control: the agent approves every message by default and can allow auto-booking under a set limit",
-             "- Price: first listing free during the pilot, no card needed", "",
+             "- Price: first listing free (no card needed), then $199 per listing, one time, refundable within 7 days", "",
              "## Pages", "",
              f"- [Home and demo videos]({base}/): what Listgents does, how it works, FAQ, early access",
              *[f"- [Demo video: {v['tab']}]({base}{v['src']}): {v['title']}" for v in demo_videos],
