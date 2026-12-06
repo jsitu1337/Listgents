@@ -1,7 +1,6 @@
 """Pay per listing: an agent's first listing is free, each one after that is a one-time payment (Stripe Checkout).
 
-A payment buys a listing credit; creating a listing past the free allowance uses one. Admins can also comp a
-credit. Card details never touch Listgents: Stripe's hosted Checkout page takes them, and we learn about the
+A payment buys a listing credit; creating a listing past the free allowance uses one. Card details never touch Listgents: Stripe's hosted Checkout page takes them, and we learn about the
 payment from the redirect back (checked against Stripe) and from Stripe's signed webhook, whichever comes
 first. Both paths are idempotent.
 
@@ -72,8 +71,6 @@ def invoice_rows(history: list, invoices: list[dict]) -> list[dict]:
             status = "Refunded"
         elif c.refund_status == "requested":
             status = "Refund requested"
-        elif c.source == "comp":
-            status = "Complimentary"
         elif c.status == "pending":
             status = "Processing"
         else:
@@ -291,7 +288,7 @@ def listings_made(db: Session, realtor_id: str) -> int:
 
 def open_credits(db: Session, realtor_id: str) -> list[ListingCredit]:
     return db.scalars(select(ListingCredit).where(
-        ListingCredit.realtor_id == realtor_id, ListingCredit.status.in_(("paid", "comped")),
+        ListingCredit.realtor_id == realtor_id, ListingCredit.status == "paid",
         ListingCredit.listing_id.is_(None)).order_by(ListingCredit.created_at)).all()
 
 
@@ -375,15 +372,6 @@ def record_refund(db: Session, charge: dict) -> ListingCredit | None:
     return c
 
 
-def comp(db: Session, admin: Realtor, realtor: Realtor, note: str = "") -> ListingCredit:
-    c = ListingCredit(realtor_id=realtor.id, source="comp", status="comped", amount_cents=0, currency="usd",
-                      note=(note or f"Comped by {admin.name}")[:200], paid_at=now())
-    db.add(c)
-    db.flush()
-    log_event(db, "listing_comped", f"realtor:{admin.id}", realtor.id, None, credit=c.id)
-    return c
-
-
 def history(db: Session, realtor_id: str) -> list[ListingCredit]:
     return db.scalars(select(ListingCredit).where(ListingCredit.realtor_id == realtor_id,
                                                   ListingCredit.status != "pending")
@@ -397,7 +385,7 @@ REFUND_DAYS_UNUSED = 30  # after paying, for a credit not used yet
 
 
 def refund_deadline(db: Session, c: ListingCredit):
-    """When this payment stops being refundable, or None if it never was (comped, refunded, unpaid)."""
+    """When this payment stops being refundable, or None if it never was (refunded, unpaid)."""
     if c.source != "stripe" or c.status != "paid" or not c.payment_intent:
         return None
     if c.listing_id:

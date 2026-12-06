@@ -309,13 +309,13 @@ class Vendor(Base):
 
 
 class ListingCredit(Base):
-    """One listing an agent can create past their free one: bought through Stripe Checkout or comped."""
+    """One listing an agent can create past their free one, bought through Stripe Checkout."""
 
     __tablename__ = "listing_credits"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     realtor_id: Mapped[str] = mapped_column(ForeignKey("realtors.id"), index=True)
-    source: Mapped[str] = mapped_column(String(8))  # stripe | comp
-    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending|paid|comped|refunded|spent
+    source: Mapped[str] = mapped_column(String(8))  # stripe
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending|paid|refunded|spent
     stripe_session_id: Mapped[str | None] = mapped_column(String(128), unique=True)
     payment_intent: Mapped[str | None] = mapped_column(String(64), index=True)
     amount_cents: Mapped[int | None] = mapped_column(Integer)
