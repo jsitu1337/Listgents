@@ -76,6 +76,25 @@ class Meter:
                 r.listing_id = listing_id
 
 
+# Set at startup (attach): how the cap email goes out, and the settings it reads.
+_alert: dict[str, Any] = {"svc": None, "cfg": None}
+
+
+def attach(svc: Any, cfg: Any) -> None:
+    _alert["svc"], _alert["cfg"] = svc, cfg
+
+
+def alert_to(cfg: Any) -> list[str]:
+    """jason@listgents.com (COST_ALERT_EMAIL), plus NOTIFY_EMAIL if that's someone else."""
+    out = []
+    for a in (getattr(cfg, "cost_alert_email", ""), getattr(cfg, "notify_email", "")):
+        for x in (a or "").split(","):
+            x = x.strip()
+            if x and x.lower() not in {o.lower() for o in out}:
+                out.append(x)
+    return out or [getattr(cfg, "support_email", "")]
+
+
 _current: contextvars.ContextVar[Meter | None] = contextvars.ContextVar("listgents_meter", default=None)
 
 
@@ -116,30 +135,40 @@ def check(db: Session, cfg: Any, listing_id: str | None, svc: Any = None, provid
     raise CostCapReached(f"Listing {listing_id} reached its ${cap_usd(cfg):,.0f} API budget.")
 
 
-def _alert_once(db: Session, cfg: Any, listing_id: str, svc: Any, provider: str) -> None:
+def _alert_once(db: Session, cfg: Any, listing_id: str, svc: Any = None, provider: str = "") -> None:
+    """Email the founder the first time a listing passes its cap (once per listing, ever)."""
     already = any((e.detail or {}).get("listing_id") == listing_id for e in db.scalars(
         select(Event).where(Event.kind == "api_cap_reached").order_by(Event.at.desc()).limit(500)))
     if already:
         return
-    from listgents.app.db import CoordListing
+    from listgents.app.db import CoordListing, Realtor
 
+    cfg = cfg or _alert["cfg"]
+    svc = svc or _alert["svc"]
     listing = db.get(CoordListing, listing_id)
-    where = f"{listing.address}{', ' + listing.city if listing and listing.city else ''}" if listing else listing_id
-    status = "logged"
-    to = getattr(cfg, "notify_email", "") or getattr(cfg, "support_email", "")
-    if svc is not None and getattr(svc, "outbox", None) is not None and to:
-        status = svc.outbox.send_system(
-            to, f"Listgents: {where} reached its ${cap_usd(cfg):,.0f} API budget",
-            f"The listing at {where} has used ${spent(db, listing_id):,.2f} in paid API calls, its cap of "
-            f"${cap_usd(cfg):,.0f}.\n\n"
-            "From now on, for this listing only:\n"
-            "- Claude calls use the basic rule-based stand-in (less accurate quote reading and drafts).\n"
-            "- Finding new vendors on Google is off; the agent can still add vendors by hand.\n"
-            "- Texts and emails still go out.\n\n"
-            "To see where the money went, query the listing_api_costs view or api_usage in Supabase. To raise "
-            "the cap for everyone, set LISTING_API_CAP_USD in Render.")
+    agent = db.get(Realtor, listing.realtor_id) if listing else None
+    where = f"{listing.address}{', ' + listing.city if listing.city else ''}" if listing else listing_id
+    total, cap = spent(db, listing_id), cap_usd(cfg)
+    by = dict(db.execute(select(ApiUsage.provider, func.sum(ApiUsage.cost_usd))
+                         .where(ApiUsage.listing_id == listing_id).group_by(ApiUsage.provider)).all())
+    names = {"anthropic": "Claude", "google": "Google", "rentcast": "RentCast", "twilio": "Texts",
+             "resend": "Email", "postmark": "Email"}
+    lines = "\n".join(f"- {names.get(k, k)}: ${float(v):,.2f}" for k, v in sorted(by.items(), key=lambda kv: -kv[1]))
+    statuses = []
+    if svc is not None and getattr(svc, "outbox", None) is not None:
+        for to in alert_to(cfg):
+            statuses.append(svc.outbox.send_system(
+                to, f"Listgents: {where} passed its ${cap:,.0f} API budget",
+                f"The listing at {where}{f' ({agent.name}, {agent.email})' if agent else ''} has used ${total:,.2f} "
+                f"in paid API calls, past its cap of ${cap:,.0f}.\n\n{lines}\n\n"
+                "From now on, for this listing only:\n"
+                "- Claude calls use the basic rule-based stand-in (less accurate quote reading and drafts).\n"
+                "- Finding new vendors on Google is off; the agent can still add vendors by hand.\n"
+                "- Texts and emails still go out.\n\n"
+                f"Every call is in the api_usage table in Supabase (listing_id = {listing_id}); totals per listing are "
+                "in the listing_api_costs view. To change the cap, set LISTING_API_CAP_USD in Render."))
     log_event(db, "api_cap_reached", "system", listing.realtor_id if listing else None, None,
-              listing_id=listing_id, provider=provider, spent=round(spent(db, listing_id), 2), alert=status)
+              listing_id=listing_id, provider=provider, spent=round(total, 2), alert=statuses or "logged")
 
 
 def claude_cost(model: str, usage: Any) -> tuple[int, int, float]:
@@ -177,6 +206,14 @@ def record(db: Session, provider: str, sku: str, *, realtor_id: str | None = Non
     db.flush()
     if m is not None and m.db is db:
         m.rows.append(row)
+    cfg = _alert["cfg"]
+    if listing_id and cost and cfg is not None and cap_usd(cfg) > 0:
+        total = spent(db, listing_id)
+        if total >= cap_usd(cfg) > total - float(row.cost_usd):  # this call crossed the line
+            try:
+                _alert_once(db, cfg, listing_id, None, provider)
+            except Exception:  # the alert must never break the work
+                log.exception("Could not send the API budget alert")
     return row
 
 

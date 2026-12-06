@@ -57,6 +57,7 @@ def test_claude_calls_are_recorded_and_stop_at_the_cap():
     s, alex = db_with_demo()
     listing = bay_farm(s, alex)
     cfg, svc, real = AppConfig(listing_api_cap_usd=40), Svc(), Claude()
+    costs.attach(svc, cfg)
     llm = GuardedLLM(costs.MeteredLLM(real, cfg, svc), MockAnthropic())
     kw = dict(model="claude-sonnet-5-5", max_tokens=100, system="s", tools=[TOOL], tool_choice={"type": "auto"},
               messages=[{"role": "user", "content": "u"}])
@@ -74,7 +75,8 @@ def test_claude_calls_are_recorded_and_stop_at_the_cap():
         llm.messages.create(**kw)
     assert real.calls == 1 and out.content  # the stand-in answered
     assert costs.spent(s, listing.id) == pytest.approx(40.00412)
-    assert len(svc.sent) == 1 and "reached its $40 API budget" in svc.sent[0][1]
+    assert len(svc.sent) == 1 and "passed its $40 API budget" in svc.sent[0][1]
+    assert svc.sent[0][0] == "jason@listgents.com" and "Google: $39.99" in svc.sent[0][2]
     assert s.scalar(select(Event).where(Event.kind == "api_cap_reached")).detail["listing_id"] == listing.id
 
     # other listings and calls not tied to a listing aren't affected
@@ -87,6 +89,7 @@ def test_claude_calls_are_recorded_and_stop_at_the_cap():
 
 
 def test_vendor_search_is_recorded_and_refused_past_the_cap():
+    costs.attach(Svc(), AppConfig())
     s, alex = db_with_demo()
     listing = bay_farm(s, alex)
     fake = FakeGoogle()
@@ -100,10 +103,13 @@ def test_vendor_search_is_recorded_and_refused_past_the_cap():
 
 
 def test_messages_count_toward_their_listing_and_still_go_out():
+    svc = Svc()
+    costs.attach(svc, AppConfig(notify_email="ops@listgents.com"))
     s, alex = db_with_demo()
     listing = bay_farm(s, alex)
     alex.email = "alex@riverahomes.co"
-    costs.record(s, "anthropic", "claude-sonnet-5-5", listing_id=listing.id, cost=50)  # over the cap
+    costs.record(s, "anthropic", "claude-sonnet-5-5", listing_id=listing.id, cost=39.99)  # just under
+    assert svc.sent == []
 
     class Sms:
         def send(self, msg):
@@ -115,9 +121,16 @@ def test_messages_count_toward_their_listing_and_still_go_out():
     assert m.status == "sent"
     row = s.scalar(select(ApiUsage).where(ApiUsage.provider == "twilio"))
     assert row.listing_id == listing.id and row.units == 2 and float(row.cost_usd) == 0.0226
+    # the text pushed it past $40: Jason (and NOTIFY_EMAIL, when it's someone else) hear about it, once
+    assert [to for to, _, _ in svc.sent] == ["jason@listgents.com", "ops@listgents.com"]
+    assert "401 Kitty Hawk Rd, Alameda passed its $40 API budget" in svc.sent[0][1]
+    assert "Alex Rivera" in svc.sent[0][2] and "Claude: $39.99" in svc.sent[0][2] and "Texts: $0.02" in svc.sent[0][2]
+    ob.send(s, alex, Outgoing("sms", "+15105550100", "again"), purpose="coord_followup", listing_id=listing.id)
+    assert len(svc.sent) == 2
 
 
 def test_form_lookups_join_the_new_listing_and_admin_shows_averages():
+    costs.attach(Svc(), AppConfig())
     s, alex = db_with_demo()
     costs.record(s, "google", "place_details_essentials", realtor_id=alex.id, purpose="address_pick")
     costs.record(s, "rentcast", "property_lookup", realtor_id=alex.id, purpose="home_lookup")

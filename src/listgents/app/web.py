@@ -96,6 +96,9 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
             if db.scalar(select(func.count()).select_from(Realtor)) == 0:
                 seed_demo(db)
     svc = services or Services.from_config(cfg)
+    from listgents.app import costs as _costs
+
+    _costs.attach(svc, cfg)  # emails COST_ALERT_EMAIL when a listing passes its API cap
     attach_alerts(svc, database, cfg)  # email NOTIFY_EMAIL if the Claude API runs out of credit
     try:
         tz = ZoneInfo(cfg.timezone)
