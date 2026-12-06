@@ -60,7 +60,7 @@ PUBLIC_PAGES = [  # (path, changefreq, priority, lastmod)
 
 PRIVATE_PREFIXES = ["/listings", "/listing", "/inbox", "/inquiry", "/actions", "/account", "/settings",
                     "/onboarding", "/vendors", "/rules", "/briefing", "/costs", "/checklist", "/task",
-                    "/m/", "/auth", "/login", "/logout", "/pilot", "/webhooks", "/dev", "/api"]
+                    "/m/", "/auth", "/login", "/logout", "/pilot", "/webhooks", "/dev", "/api", "/lang/"]
 
 AI_CRAWLERS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "PerplexityBot",
                "Google-Extended", "Applebot-Extended", "Bingbot"]
@@ -70,9 +70,12 @@ def base_url(cfg) -> str:
     return (cfg.app_base_url or "https://listgents.com").rstrip("/")
 
 
-def structured_data(cfg, demo_videos: list[dict]) -> str:
-    """JSON-LD for the landing page: who we are, what the product is, the FAQ and the demo videos."""
+def structured_data(cfg, demo_videos: list[dict], faqs: list[dict] | None = None, lang: str = "en",
+                    path: str = "/") -> str:
+    """JSON-LD for the landing page: who we are, what the product is, the FAQ and the demo videos.
+    Translated pages pass their own FAQ, language and path."""
     base = base_url(cfg)
+    faqs = faqs if faqs is not None else FAQS
     org = {"@type": "Organization", "@id": f"{base}/#org", "name": "Listgents", "url": f"{base}/",
            "logo": f"{base}/static/brand/icon-512.png", "email": cfg.support_email or "support@listgents.com",
            "description": SUMMARY}
@@ -88,9 +91,9 @@ def structured_data(cfg, demo_videos: list[dict]) -> str:
                            "Agent approval rules and spending limits"],
            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD",
                       "description": "First listing free during the pilot. No card needed."}}
-    faq = {"@type": "FAQPage", "@id": f"{base}/#faq",
+    faq = {"@type": "FAQPage", "@id": f"{base}{path}#faq", "inLanguage": lang, "url": f"{base}{path}",
            "mainEntity": [{"@type": "Question", "name": f["q"],
-                           "acceptedAnswer": {"@type": "Answer", "text": f["text"]}} for f in FAQS]}
+                           "acceptedAnswer": {"@type": "Answer", "text": f["text"]}} for f in faqs]}
     videos = [{"@type": "VideoObject", "name": f"Listgents demo: {v['tab']}", "description": v["title"],
                "thumbnailUrl": base + v["poster"], "contentUrl": base + v["src"], "embedUrl": f"{base}/#demo",
                "uploadDate": DEMO_UPLOADED, "duration": "PT1M", "publisher": {"@id": f"{base}/#org"}}
@@ -105,7 +108,14 @@ def sitemap_xml(cfg, demo_videos: list[dict]) -> str:
     out = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
            ' xmlns:video="http://www.google.com/schemas/sitemap-video/1.1"'
-           ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">']
+           ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"'
+           ' xmlns:xhtml="http://www.w3.org/1999/xhtml">']
+    from listgents.app import i18n
+    langs = [(i18n.BY_CODE[c]["html"], base + i18n.path_for(c)) for c in i18n.CODES]
+
+    def alternates() -> list[str]:  # every language version of the landing page points at all the others
+        return [f'    <xhtml:link rel="alternate" hreflang="{hl}" href="{escape(href)}"/>' for hl, href in langs] + \
+               [f'    <xhtml:link rel="alternate" hreflang="x-default" href="{escape(base)}/"/>']
     for path, freq, prio, lastmod in PUBLIC_PAGES:
         out.append("  <url>")
         out.append(f"    <loc>{escape(base + path)}</loc>")
@@ -113,6 +123,7 @@ def sitemap_xml(cfg, demo_videos: list[dict]) -> str:
         out.append(f"    <changefreq>{freq}</changefreq>")
         out.append(f"    <priority>{prio}</priority>")
         if path == "/":
+            out += alternates()
             for img in ("draft", "quotes", "schedule", "phone"):
                 out.append(f"    <image:image><image:loc>{escape(base)}/static/landing/{img}.webp</image:loc></image:image>")
             for v in demo_videos:
@@ -126,6 +137,9 @@ def sitemap_xml(cfg, demo_videos: list[dict]) -> str:
                         "      <video:family_friendly>yes</video:family_friendly>",
                         "    </video:video>"]
         out.append("  </url>")
+    for code in i18n.CODES[1:]:  # the translated landing pages
+        out += ["  <url>", f"    <loc>{escape(base + i18n.path_for(code))}</loc>", f"    <lastmod>{SITE_UPDATED}</lastmod>",
+                "    <changefreq>weekly</changefreq>", "    <priority>0.8</priority>", *alternates(), "  </url>"]
     out.append("</urlset>")
     return "\n".join(out) + "\n"
 

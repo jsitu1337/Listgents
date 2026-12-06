@@ -39,6 +39,7 @@ where = ["src"]
 "listgents.app" = ["templates/*.html", "static/*/*"]
 "listgents.migrations" = ["script.py.mako"]
 "listgents.prompts" = ["*.md"]
+"listgents" = ["locales/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -21,7 +21,11 @@ def test_sitemap_lists_public_pages_and_videos(tmp_path):
     root = ET.fromstring(r.content)  # well-formed XML
     ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9", "v": "http://www.google.com/schemas/sitemap-video/1.1"}
     locs = [e.text for e in root.findall("s:url/s:loc", ns)]
-    assert locs == ["https://listgents.com/", "https://listgents.com/terms", "https://listgents.com/privacy"]
+    langs = [f"https://listgents.com/{c}/" for c in ("es", "zh", "tl", "vi", "ar", "fr", "ko", "ru", "ht")]
+    assert locs == ["https://listgents.com/", "https://listgents.com/terms", "https://listgents.com/privacy", *langs]
+    alt = root.findall("s:url/{http://www.w3.org/1999/xhtml}link", ns)
+    assert len(alt) == 10 * 11 and {"hreflang": "x-default", "href": "https://listgents.com/", "rel": "alternate"} \
+        in [a.attrib for a in alt]
     assert len(root.findall("s:url/v:video", ns)) == 2
 
 
