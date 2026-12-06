@@ -14,9 +14,15 @@
 .adm .muted{color:var(--soft)}
 .adm form.inline{display:inline}
 .pill.Deactivated{background:#f6e4e2;color:#8a2a1f}
-.adm .acct-act{white-space:nowrap}.adm .acct-act form+form{margin-left:6px}
+.adm .acct-act{min-width:0}.adm .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.adm .acts form{margin:0}.adm .acts .btn{white-space:nowrap}
 .btn.danger{color:#a3362a;border-color:#e6c4bf}
-@media(max-width:600px){.adm .hide-sm{display:none}}
+@media(max-width:600px){.adm .hide-sm{display:none}
+ .adm table.accts thead{display:none}
+ .adm table.accts tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-bottom:1px solid var(--line);padding:6px 0}
+ .adm table.accts tr:last-child{border-bottom:0}
+ .adm table.accts td{border:0;padding:6px 4px}
+ .adm table.accts td.acct-act{grid-column:1/-1;padding-top:0}
+ .adm table.accts .acts{justify-content:flex-start}}
 </style>
 <p class="eyebrow">Admin</p>
 <h1>Agents</h1>
@@ -37,10 +43,10 @@
             <div class="small">{% if r.listing %}{{ r.listing.address }} · created {{ r.listing.created_at|local('%b %-d') }}{% else %}Unused credit{% endif %}</div>
             {% if c.refund_reason %}<div class="small muted" style="margin-top:4px">"{{ c.refund_reason }}"</div>{% endif %}</td>
           <td>${{ "%.2f"|format((c.amount_cents or 0) / 100) }}</td>
-          <td style="text-align:right" class="acct-act">
+          <td class="acct-act"><div class="acts">
             <form class="inline" method="post" action="/admin/refunds/{{ c.id }}/refund" onsubmit="return confirm('Refund ${{ "%.2f"|format((c.amount_cents or 0) / 100) }} to {{ r.agent.name|e }} through Stripe?{% if r.listing %} The coordinator will be paused for that listing.{% endif %}')"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn small" type="submit">Refund</button></form>
             <form class="inline" method="post" action="/admin/refunds/{{ c.id }}/decline"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn ghost small" type="submit">Decline</button></form>
-          </td>
+          </div></td>
         </tr>
         {% endfor %}
         </tbody>
@@ -74,7 +80,7 @@
 
     <div class="card">
       <h2 style="margin-top:0">All accounts</h2>
-      <table>
+      <table class="accts">
         <thead><tr><th>Agent</th><th>Status</th><th class="hide-sm">Listings</th><th></th></tr></thead>
         <tbody>
         {% for row in rows %}{% set a = row.a %}
@@ -82,7 +88,7 @@
           <td><b>{{ a.name }}</b>{% if row.demo %} <span class="small muted">(demo)</span>{% endif %}<br><span class="small muted">{{ a.email }}{% if a.brokerage %} · {{ a.brokerage }}{% endif %}</span></td>
           <td><span class="pill {{ row.status.split()[0] }} {{ 'expired' if 'expired' in row.status }}">{{ row.status }}</span>{% if row.when %}<br><span class="small muted">{{ row.when|fmt('%b %-d') }}</span>{% endif %}</td>
           <td class="hide-sm">{{ row.listings }}{% if row.credits %} <span class="small muted">+{{ row.credits }} credit{{ 's' if row.credits != 1 }}</span>{% endif %}</td>
-          <td style="text-align:right" class="acct-act">
+          <td class="acct-act"><div class="acts">
             {% if a.deactivated_at %}
             <form class="inline" method="post" action="/admin/agents/{{ a.id }}/reactivate"><input type="hidden" name="csrf_token" value="{{ csrf }}">
               <button class="btn ghost small" type="submit">Reactivate</button></form>
@@ -91,16 +97,12 @@
             <form class="inline" method="post" action="/admin/agents/{{ a.id }}/invite"><input type="hidden" name="csrf_token" value="{{ csrf }}">
               <button class="btn ghost small" type="submit">{{ 'Send reset link' if a.password_hash else ('Resend invite' if a.invited_at else 'Send invite') }}</button></form>
             {% endif %}
-            {% if not row.demo and not row.me %}
-            <form class="inline" method="post" action="/admin/agents/{{ a.id }}/comp" title="Give them one listing at no charge"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-              <button class="btn ghost small" type="submit">Comp a listing</button></form>
-            {% endif %}
             {% if not row.me %}
             <form class="inline" method="post" action="/admin/agents/{{ a.id }}/deactivate" onsubmit="return confirm('Deactivate {{ a.name|e }}? They are signed out right away and can\'t sign in. Nothing is sent for their listings. Their data stays, and you can reactivate them any time.')"><input type="hidden" name="csrf_token" value="{{ csrf }}">
               <button class="btn ghost small danger" type="submit">Deactivate</button></form>
             {% endif %}
             {% endif %}
-          </td>
+          </div></td>
         </tr>
         {% endfor %}
         </tbody>

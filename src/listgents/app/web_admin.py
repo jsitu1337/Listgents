@@ -151,17 +151,6 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg) -> None:
             db.commit()
         return RedirectResponse(f"/admin?msg=Reactivated+{agent.name}.+They+can+sign+in+again.", status_code=303)
 
-    @app.post("/admin/agents/{agent_id}/comp")
-    def comp_listing(request: Request, agent_id: str, csrf_token: str = Form(...), ctx=Depends(admin)):
-        me, _, db = ctx
-        check_csrf(request, csrf_token)
-        agent = db.get(Realtor, agent_id)
-        if agent is None:
-            raise HTTPException(status_code=404)
-        bl.comp(db, me, agent)
-        db.commit()
-        return RedirectResponse(f"/admin?msg=Gave+{agent.name}+a+free+listing", status_code=303)
-
     @app.post("/admin/refunds/{credit_id}/{op}")
     def refund_decide(request: Request, credit_id: str, op: str, csrf_token: str = Form(...), ctx=Depends(admin)):
         from listgents.app.db import ListingCredit

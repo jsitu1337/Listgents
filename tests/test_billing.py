@@ -232,7 +232,7 @@ def test_someone_elses_session_and_terms_gate(tmp_path):
     assert r.headers["location"].startswith("/account/legal")
 
 
-def test_comp_and_exemptions(tmp_path):
+def test_no_comping_and_exemptions(tmp_path):
     app, c, fake, rid = setup(tmp_path)
     new_listing(c, "1 First St")
     with app.state.db.session() as s:
@@ -244,10 +244,10 @@ def test_comp_and_exemptions(tmp_path):
         s.commit()
     b = TestClient(app)
     b.post("/login", data={"email": "jason@listgents.com", "password": "boss-password-1"})
-    r = b.post(f"/admin/agents/{rid}/comp", data={"csrf_token": tok(b, "/admin")})
-    assert "Gave Dana Cole a free listing" in r.text and "+1 credit" in r.text
-    assert new_listing(c, "2 Comp St").headers["location"].startswith("/listings/")
-    assert "complimentary" in c.get("/account/billing").text
+    page = b.get("/admin").text
+    assert "All accounts" in page and "Comp a listing" not in page  # comping listings is gone
+    assert 'class="acts"' in page, page[page.find('All accounts'):page.find('All accounts') + 1500]
+    assert b.post(f"/admin/agents/{rid}/comp", data={"csrf_token": tok(b, "/admin")}).status_code in (404, 405)
     # admins and demo accounts never hit the paywall
     for addr in ("A1 St", "A2 St"):
         assert new_listing(b, addr).headers["location"].startswith("/listings/")

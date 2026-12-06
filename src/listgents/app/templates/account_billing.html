@@ -195,7 +195,7 @@ details.refund>summary{cursor:pointer;color:var(--soft)}details.refund textarea{
     {% for r in rows %}{% set c = r.c %}
     <tr>
       <td>{{ (c.paid_at or c.created_at)|local('%b %-d, %Y') }}</td>
-      <td>{% if c.source == 'comp' %}Listing credit (complimentary){% else %}One listing{% endif %}{% if r.number %} <span class="tiny muted">{{ r.number }}</span>{% endif %}{% if c.listing_id %}<div class="tiny muted">{% if c.status == 'refunded' %}was used{% else %}used{% endif %}</div>{% elif c.status == 'spent' %}<div class="tiny muted">used</div>{% elif c.status == 'paid' %}<div class="tiny muted">not used yet</div>{% endif %}</td>
+      <td>One listing{% if r.number %} <span class="tiny muted">{{ r.number }}</span>{% endif %}{% if c.listing_id %}<div class="tiny muted">{% if c.status == 'refunded' %}was used{% else %}used{% endif %}</div>{% elif c.status == 'spent' %}<div class="tiny muted">used</div>{% elif c.status == 'paid' %}<div class="tiny muted">not used yet</div>{% endif %}</td>
       <td class="num">{% if r.total %}${{ "{:,.2f}".format(r.total / 100) }}{% else %}$0.00{% endif %}</td>
       <td><span class="pill {{ 'ok' if r.status == 'Paid' else ('warn' if r.status in ('Refund requested', 'Processing') else '') }}">{{ r.status }}</span></td>
       <td>{% if r.pdf %}<a class="small" href="{{ r.pdf }}" target="_blank" rel="noopener">Download PDF</a>{% elif r.view %}<a class="small" href="{{ r.view }}" target="_blank" rel="noopener">View receipt</a>{% else %}<span class="small muted">—</span>{% endif %}
