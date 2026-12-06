@@ -52,8 +52,11 @@ def mount(app: FastAPI, *, current, render, check_csrf, cfg) -> None:
         for c in bl.refund_requests(db):
             refunds.append({"c": c, "agent": db.get(Realtor, c.realtor_id),
                             "listing": db.get(CoordListing, c.listing_id) if c.listing_id else None})
+        from listgents.app import costs
+
         return render(request, "admin.html", {"realtor": me, "csrf": csrf, "requests": requests, "rows": rows,
-                                              "msg": msg, "err": err, "refunds": refunds})
+                                              "msg": msg, "err": err, "refunds": refunds,
+                                              "api": costs.summary(db), "api_cap": costs.cap_usd(cfg)})
 
     @app.post("/admin/requests/{req_id}/approve")
     def approve(request: Request, req_id: str, csrf_token: str = Form(...), ctx=Depends(admin)):

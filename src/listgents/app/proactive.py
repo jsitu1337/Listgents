@@ -129,8 +129,11 @@ def _vendor_message(c: Ctx, kind: str, listing: CoordListing, task: CoordTask, v
     from listgents.app.service import llm_settings
 
     channel, _ = co._vendor_route(vendor)
-    d = writer.draft(c.svc.llm, llm_settings(c.svc.cfg), kind,
-                     {"facts": facts, "realtor": _voice(c.realtor), "channel": channel, "audience": "vendor"})
+    from listgents.app.costs import metered
+
+    with metered(c.db, c.realtor.id, listing.id, f"draft_{kind}"):
+        d = writer.draft(c.svc.llm, llm_settings(c.svc.cfg), kind,
+                         {"facts": facts, "realtor": _voice(c.realtor), "channel": channel, "audience": "vendor"})
     a = co._add_action(c.db, c.realtor, listing, kind, d.body, why=why, task=task, vendor=vendor, quote=quote,
                        subject=d.subject)
     log_event(c.db, "draft_written", "loop", c.realtor.id, None, listing_id=listing.id, action_id=a.id, draft_kind=kind,
@@ -356,8 +359,11 @@ def _digest(c: Ctx) -> None:
     channel = "sms" if p.digest_channel == "sms" and c.realtor.phone else "email"
     from listgents.app.service import llm_settings
 
-    d = writer.draft(c.svc.llm, llm_settings(c.svc.cfg), "digest",
-                     {"facts": facts, "realtor": _voice(c.realtor), "channel": channel, "audience": "realtor"})
+    from listgents.app.costs import metered
+
+    with metered(c.db, c.realtor.id, None, "digest"):
+        d = writer.draft(c.svc.llm, llm_settings(c.svc.cfg), "digest",
+                         {"facts": facts, "realtor": _voice(c.realtor), "channel": channel, "audience": "realtor"})
     to = c.realtor.phone if channel == "sms" else c.realtor.email
     from listgents.app.alerts import queue_link
 

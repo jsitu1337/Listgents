@@ -610,7 +610,7 @@ def approve_action(db: Session, svc, realtor: Realtor, action: Action, body: str
         reply_to = reply_address(db, svc.outbox.cfg, realtor.id, qid)
     msg = svc.outbox.send(db, realtor, Outgoing(action.channel, action.to, action.body, subject=action.subject,
                                                 reply_to=reply_to),
-                          purpose=f"coord_{action.kind}", edited=edited)
+                          purpose=f"coord_{action.kind}", edited=edited, listing_id=action.listing_id)
     action.message_id = msg.id
     action.status = "failed" if msg.status == "failed" else "sent"
     action.decided_at = now()
@@ -849,6 +849,9 @@ def create_listing(db: Session, realtor: Realtor, *, address: str, target_live: 
                            **fields)
     db.add(listing)
     db.flush()
+    from listgents.app.costs import attach_recent
+
+    attach_recent(db, realtor.id, listing.id)
     if draft:
         save_draft_plan(listing, scope, notes)
         log_event(db, "draft_saved", f"realtor:{realtor.id}", realtor.id, None, listing_id=listing.id)

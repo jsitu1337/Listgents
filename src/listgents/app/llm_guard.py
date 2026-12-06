@@ -60,8 +60,13 @@ class GuardedLLM:
         self.messages = _Messages(self)
 
     def _create(self, **kwargs) -> Any:
+        from listgents.app.costs import CostCapReached
+
         try:
             response = self.client.messages.create(**kwargs)
+        except CostCapReached as e:  # this listing spent its API budget: the stand-in carries on for free
+            log.info("%s Using the rule-based stand-in.", e)
+            return self.fallback.messages.create(**kwargs)
         except Exception as e:
             if not is_billing_error(e):
                 raise
@@ -132,4 +137,6 @@ def attach_alerts(svc, database, cfg) -> None:
             log_event(db, "llm_credit_back", "system", None, None, alert=status)
             db.commit()
 
-    svc.llm = GuardedLLM(svc.llm, MockAnthropic(), on_out=on_out, on_back=on_back)
+    from listgents.app.costs import MeteredLLM
+
+    svc.llm = GuardedLLM(MeteredLLM(svc.llm, cfg, svc), MockAnthropic(), on_out=on_out, on_back=on_back)

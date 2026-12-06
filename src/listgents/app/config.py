@@ -70,6 +70,8 @@ class AppConfig:
     # Each realtor's address becomes "reply+<hash>@...".
     resend_inbound_address: str = ""
     notify_email: str = ""  # you: gets an email for each early-access request
+    # Most a single listing may spend on paid APIs (Claude, Google, RentCast, texts, email), in dollars.
+    listing_api_cap_usd: float = 40.0
 
     # --- Twilio (texts in and out) --------------------------------------
     twilio_account_sid: str = ""
@@ -139,6 +141,7 @@ class AppConfig:
             resend_webhook_secret=_env("RESEND_WEBHOOK_SECRET"),
             resend_inbound_address=_env("RESEND_INBOUND_ADDRESS"),
             notify_email=_env("NOTIFY_EMAIL"),
+            listing_api_cap_usd=float(_env("LISTING_API_CAP_USD", "40") or 40),
             twilio_account_sid=_env("TWILIO_ACCOUNT_SID"),
             twilio_auth_token=_env("TWILIO_AUTH_TOKEN"),
             twilio_messaging_service_sid=_env("TWILIO_MESSAGING_SERVICE_SID"),

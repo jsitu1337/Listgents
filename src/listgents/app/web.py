@@ -520,7 +520,10 @@ def create_app(cfg: AppConfig | None = None, services: Services | None = None, s
         check_csrf(request, csrf_token)
         prompt = PRESETS.get(preset) or question.strip() or PRESETS["brief"]
         agent = RealtorAgent(connector_for(db, cfg, realtor.id), client=svc.llm, settings=llm_settings(cfg))
-        result = agent.ask(prompt)
+        from listgents.app.costs import metered
+
+        with metered(db, realtor.id, None, "briefing"):
+            result = agent.ask(prompt)
         log_event(db, "briefing_run", f"realtor:{realtor.id}", realtor.id, None, preset=preset or None,
                   tools=[c.name for c in result.tool_calls])
         db.commit()

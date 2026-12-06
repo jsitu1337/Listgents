@@ -158,6 +158,9 @@ class PropertyLookup:
             facts = from_record(rec) if rec else None
         log_event(db, "property_lookup", f"realtor:{realtor_id}", realtor_id, None, query=query,
                   facts=facts.as_dict() if facts else {})
+        from listgents.app import costs
+
+        costs.record(db, "rentcast", "property_lookup", realtor_id=realtor_id, purpose="home_lookup")
         return facts
 
 

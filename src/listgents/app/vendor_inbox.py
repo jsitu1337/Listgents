@@ -356,8 +356,13 @@ def process_vendor_reply(db: Session, svc, vm_id: str, today: date | None = None
         hits = _address_match(f"{vm.subject or ''} {vm.body}", cands)
         if len(hits) == 1:
             match, vm.matched_by = hits[0], "address"
-    reading = read_reply(svc.llm, llm_settings(svc.cfg), vm, vendor, [match] if match else cands, today) if cands else {
-        "intent": "other", "summary": "No open request with this vendor.", "confidence": "low"}
+    from listgents.app.costs import metered
+
+    listings = {c.listing.id for c in ([match] if match else cands)}
+    with metered(db, realtor.id, next(iter(listings)) if len(listings) == 1 else None, "vendor_reply") as meter:
+        reading = read_reply(svc.llm, llm_settings(svc.cfg), vm, vendor, [match] if match else cands,
+                             today) if cands else {
+            "intent": "other", "summary": "No open request with this vendor.", "confidence": "low"}
     if match is None and cands:
         ref = reading.get("quote_ref")
         match = next((c for c in cands if ref and c.ref == ref), None)
@@ -366,6 +371,7 @@ def process_vendor_reply(db: Session, svc, vm_id: str, today: date | None = None
             if reading.get("confidence") == "high" and reading.get("intent") == "quote":
                 reading["confidence"] = "medium"  # a model-picked match always gets a human look
     apply_reading(db, svc, realtor, vm, match, reading, today)
+    meter.assign(match.listing.id if match else vm.listing_id)
     log_event(db, f"vendor_reply_{vm.status}", "worker", realtor.id, None, listing_id=vm.listing_id,
               vendor_message_id=vm.id, intent=reading.get("intent"), matched_by=vm.matched_by)
     db.commit()

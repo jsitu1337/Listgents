@@ -240,8 +240,11 @@ def _ai_lessons(db: Session, svc, realtor: Realtor, listing: CoordListing) -> li
     from listgents.app.service import llm_settings
     from listgents.inbox.llm import call_structured
 
-    data, _ = call_structured(svc.llm, llm_settings(svc.cfg), system=SYSTEM, user=json.dumps(p),
-                              tool=TOOL, max_tokens=1200)
+    from listgents.app.costs import metered
+
+    with metered(db, realtor.id, listing.id, "listing_review"):
+        data, _ = call_structured(svc.llm, llm_settings(svc.cfg), system=SYSTEM, user=json.dumps(p),
+                                  tool=TOOL, max_tokens=1200)
     known = {k["key"]: k["kind"] for k in p["known"]}
     out = []
     for item in (data.get("lessons") or [])[:5]:

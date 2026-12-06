@@ -184,6 +184,11 @@ class VendorFinder:
             log_event(db, "vendor_search_cached", f"realtor:{realtor_id}", realtor_id, None, key=key,
                       listing_id=listing.id, places=hit)
             return [Place.of(p) for p in hit]
+        from listgents.app import costs
+
+        if costs.over_cap(db, self.cfg, listing.id):
+            costs._alert_once(db, self.cfg, listing.id, getattr(self, "svc", None), "google")
+            raise FinderUnavailable("Finding vendors is paused for this listing. Add vendors by hand for now.")
         if self.used_this_month(db) >= self.cfg.vendor_searches_per_month:
             raise FinderUnavailable("This month's free vendor searches are used up. Add vendors by hand for now.")
         try:
@@ -197,6 +202,8 @@ class VendorFinder:
         if r.status_code >= 300:
             raise FinderUnavailable("Vendor search is unavailable right now. Try again later.")
         places = (r.json() or {}).get("places") or []
+        costs.record(db, "google", "places_text_search_enterprise", realtor_id=realtor_id, listing_id=listing.id,
+                     purpose=f"find_{trade}")
         log_event(db, "vendor_search", f"realtor:{realtor_id}", realtor_id, None, key=key, listing_id=listing.id,
                   places=places)
         return [Place.of(p) for p in places]

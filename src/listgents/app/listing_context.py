@@ -159,8 +159,11 @@ def read(db: Session, svc, realtor: Realtor, listing: CoordListing) -> list[dict
     if not (listing.context or "").strip():
         listing.context_summary, listing.context_suggestions, listing.context_read_at = None, None, None
         return []
-    data, _ = call_structured(svc.llm, llm_settings(svc.cfg), system=SYSTEM,
-                              user=json.dumps(payload(db, listing)), tool=TOOL, max_tokens=2500)
+    from listgents.app.costs import metered
+
+    with metered(db, realtor.id, listing.id, "context_read"):
+        data, _ = call_structured(svc.llm, llm_settings(svc.cfg), system=SYSTEM,
+                                  user=json.dumps(payload(db, listing)), tool=TOOL, max_tokens=2500)
     summary, fresh = _clean(data, db, listing)
     done = [s for s in (listing.context_suggestions or []) if s["status"] != "new"]
     listing.context_summary = summary or None

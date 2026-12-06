@@ -109,7 +109,7 @@ class Outbox:
         return ch.value if ch else None
 
     def send(self, db: Session, realtor: Realtor, msg: Outgoing, *, purpose: str,
-             inquiry_id: str | None = None, edited: bool = False) -> MessageOut:
+             inquiry_id: str | None = None, edited: bool = False, listing_id: str | None = None) -> MessageOut:
         if msg.channel == "email":
             msg.from_ = msg.from_ or self._channel(db, realtor.id, "email_from") or self.cfg.default_from_email
             msg.reply_to = msg.reply_to or realtor.email
@@ -140,6 +140,12 @@ class Outbox:
             except Exception as e:  # recorded, surfaced to the caller
                 row.status = "failed"
                 row.error = str(e)[:500]
+            if row.status == "sent":
+                from listgents.app import costs
+
+                costs.record(db, row.provider, "sms" if msg.channel == "sms" else "email", realtor_id=realtor.id,
+                             listing_id=listing_id, purpose=purpose,
+                             units=costs.sms_segments(msg.body) if msg.channel == "sms" else 1)
         row.from_ = msg.from_
         db.add(row)
         db.flush()

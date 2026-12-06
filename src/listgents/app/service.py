@@ -77,10 +77,13 @@ def process_inquiry(db: Session, svc: Services, inquiry_id: str, today: date | N
 
     ctx = build_context(connector, executor, inquiry, realtor.profile())
     settings = llm_settings(svc.cfg)
-    tri, _ = triage(svc.llm, settings, ctx)
-    draft = None
-    if tri.reply_recommended and tri.intent != "spam_or_vendor":
-        draft, _ = draft_reply(svc.llm, settings, ctx, tri)
+    from listgents.app.costs import metered
+
+    with metered(db, realtor.id, None, "buyer_inquiry"):
+        tri, _ = triage(svc.llm, settings, ctx)
+        draft = None
+        if tri.reply_recommended and tri.intent != "spam_or_vendor":
+            draft, _ = draft_reply(svc.llm, settings, ctx, tri)
     decision = decide(inquiry, tri, draft, realtor.mode)
 
     row.sms_consent = inquiry.sms_consent
